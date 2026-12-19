@@ -1,0 +1,7 @@
+.owner-chef-state/
+__pycache__/
+*.py[cod]
+.DS_Store
+.env
+.env.*
+*.sqlite3*
