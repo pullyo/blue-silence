@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/blue-silence-art.jpg" alt="Blue Silence (blusil) artwork" width="420" />
+<img src="docs/blue-silence-art.png" alt="Blue Silence (blusil) artwork" width="420" />
 
 # Blue Silence (blusil)
 
@@ -122,7 +122,7 @@ state="$(mktemp -d)/state"
 - `ownerchef/console.py`, `ui.py` — 터미널 콘솔과 기존 번호 메뉴
 - `ownerchef/cauldron.py`, `split.py`, `fullvideo.py` — 선택적 배너, 좌우 분할, 전체 영상 모드
 - `examples/settings-demo.json`, `tests/test_cli.py`, `docs/implementation-plan.md`, `docs/console-workboard.md`
-- `docs/blue-silence-art.jpg` — README 대표 이미지
+- `docs/blue-silence-art.png` — README 대표 이미지
 
 ## 테스트
 
