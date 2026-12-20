@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/blue-silence-art.jpg" alt="Blue Silence (blusil) artwork" width="420" />
+<img src="docs/blue-silence-art.png" alt="Blue Silence (blusil) artwork" width="420" />
 
 # Blue Silence (blusil)
 
@@ -122,7 +122,7 @@ For full-bleed silent background-cell playback, run `./blusil video` (`video --f
 - `ownerchef/console.py`, `ui.py` — interactive terminal console and legacy numbered menu
 - `ownerchef/cauldron.py`, `split.py`, `fullvideo.py` — optional banner and silent video modes
 - `examples/settings-demo.json`, `tests/test_cli.py`, `docs/implementation-plan.md`, `docs/console-workboard.md`
-- `docs/blue-silence-art.jpg` — README artwork
+- `docs/blue-silence-art.png` — README artwork
 
 ## Tests
 
