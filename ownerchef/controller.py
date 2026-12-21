@@ -9,7 +9,7 @@ from pathlib import Path
 import time
 import uuid
 
-from . import chef, orchestration, quality, verifier, worker, workspace
+from . import cake, chef, orchestration, quality, verifier, worker, workspace
 from .contracts import BASE, Budget, Rejected, canonical, digest, identifier
 
 from .approval_gate import APPROVAL_TTL, action_binding, authorize_action, notify_lease
@@ -202,6 +202,8 @@ class Controller:
                     if summary is not None:
                         feedback |= {"synthetic_output": {"trust": "untrusted", "data": summary}}
                         break
+        if card.get("cake_context") is True:
+            feedback["cake_scope"] = cake.card_scope(json.loads(row["tree"]), card, row["id"])
         return feedback or None
 
     @staticmethod
@@ -547,14 +549,14 @@ class Controller:
         return results
 
     def _check_batch(self, planned, tree, results):
-        intents = {seq: intent for seq, _, _, intent in planned}
+        intents = {seq: (n, intent) for seq, _, n, intent in planned}
         checked = []
         issues = []
         claimed = set()
         conflict = None
         for seq, card, raw in results:
-            intent = intents[seq]
-            receipt = self._check_receipt(raw, tree, card, intent)
+            attempt, intent = intents[seq]
+            receipt = self._check_receipt(raw, tree, card, intent, attempt=attempt)
             outcome = receipt["outcome"]
             if outcome == "PROPOSED":
                 for path in receipt["patch"]:
@@ -567,7 +569,7 @@ class Controller:
         return checked, issues, conflict
 
     @staticmethod
-    def _check_receipt(raw, tree, card, intent):
+    def _check_receipt(raw, tree, card, intent, *, attempt=1):
         if not isinstance(raw, dict) or any(
                 type(raw.get(key)) is not int or not 0 <= raw[key] <= intent[limit]
                 for key, limit in (("tokens", "allowance"), ("calls", "call_limit"))):
@@ -581,12 +583,21 @@ class Controller:
         outcome = raw.get("outcome")
         if outcome == "PROPOSED":
             try:
+                if card.get("cake_context") is True:
+                    expected = worker.expected_cake_accounting(
+                        card, tree, intent["feedback"], attempt, intent["allowance"], intent["call_limit"])
+                    if (canonical(raw.get("cake_context")) != canonical(expected)
+                            or raw["tokens"] != expected["combined_units"]
+                            or raw["calls"] != 3):
+                        return reject("invalid Cake context evidence")
+                elif "cake_context" in raw:
+                    return reject("unexpected Cake context evidence")
                 patch = raw.get("patch")
                 if (not isinstance(patch, dict) or not all(isinstance(k, str) and
                         isinstance(v, str) and len(v.encode("utf-8")) <= 4096
                         for k, v in patch.items()) or workspace.changes(tree, tree | patch, card) != patch):
                     raise Rejected("invalid proposal diff")
-            except (Rejected, UnicodeError) as exc:
+            except (Rejected, Budget, UnicodeError, TypeError, ValueError, KeyError) as exc:
                 return reject(str(exc))
             return {k: v for k, v in raw.items() if k != "context_output"}
         if outcome == "PROVIDER_UNAVAILABLE":

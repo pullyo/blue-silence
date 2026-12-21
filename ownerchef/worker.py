@@ -2,6 +2,8 @@
 import os
 import time
 
+from . import cake
+
 from .contracts import Budget, Rejected, SYSTEM, canonical, digest
 from .workspace import scan, changes
 from .process import fixture_call
@@ -57,14 +59,82 @@ def run(card, base, wt, link, allowance, deadline, attempt, feedback, call_limit
         return {"outcome":"REJECTED","reason":str(exc),"tokens":allowance,"calls":call_limit}
 
 
+def cake_request(card, base, feedback, attempt, allowance, deadline):
+    """Optional fixed synthetic source selection; never traverses real files."""
+    if not isinstance(feedback, dict) or not isinstance(feedback.get("cake_scope"), dict):
+        raise Rejected("missing Cake context scope")
+    scope = feedback["cake_scope"]
+    if scope != cake.card_scope(base, card, scope.get("job_id")):
+        raise Rejected("invalid Cake context scope")
+    if time.time() >= deadline:
+        raise Budget("time budget exceeded")
+    index = cake.build_map(base, card["allow_files"])
+    # This is an advisory observation identifier, not an execution approval.
+    session = cake.Exploration(index, job_id=scope["job_id"], card_id=card["id"],
+                               attempt_id="preview-" + str(attempt),
+                               observation_id=index.snapshot_sha256[:32],
+                               budget_bytes=min(allowance, 8000), query_limit=2)
+    graph = session.graph_map(base)
+    path = card["allow_files"][0]
+    ref, = [node["source_ref"] for node in graph["nodes"] if node["path"] == path]
+    source = session.excerpt(base, ref, 1, 1)
+    measured = session.finish("SUFFICIENT_CONTEXT")
+    expected = cake.context_evidence(base, card)
+    if measured["queries"] != expected["expected_queries"] or measured["excerpts"] != 1:
+        raise Rejected("invalid Cake context evidence")
+    evidence = expected | {
+        "queries": measured["queries"],  # legacy display alias
+        "observed_queries": measured["queries"],
+        "observed_excerpts": measured["excerpts"],
+        "exploration_bytes": measured["used_bytes"],
+        "scope": measured["scope"],
+        "coverage_status": "FIXED_FIRST_LINE_ONLY",
+        "verification_status": "UNCONFIRMED",
+        "model_input_tokens": None,
+        "model_output_tokens": None,
+        "billed_cost": None,
+    }
+    return tuple(source["context_request"]), evidence
+
+
+def _pack_fixture(packer, base, request):
+    packer.pack(base)
+    packer.pack(base, request)
+    packer.pack(base, request)
+
+
+def _cake_accounting(evidence, packer):
+    return evidence | {"delivered_context_bytes": packer.tokens,
+                       "combined_units": evidence["exploration_bytes"] + packer.tokens}
+
+
+def expected_cake_accounting(card, base, feedback, attempt, allowance, call_limit):
+    """Independent replay of the fixed synthetic data flow, not proof of worker activity."""
+    deadline = time.time() + 5
+    request, evidence = cake_request(card, base, feedback, attempt, allowance, deadline)
+    packer = ContextPacker(card, allowance - evidence["exploration_bytes"], deadline,
+                           feedback, call_limit)
+    _pack_fixture(packer, base, request)
+    return _cake_accounting(evidence, packer)
+
+
 def run_fixture(card, base, wt, link, allowance, deadline, attempt, feedback, call_limit, crash=False):
     packer = ContextPacker(card, allowance, deadline, feedback, call_limit)
     out = {"started": time.monotonic_ns()}
+    exploration_bytes = 0
     try:
         path = card["allow_files"][0]
-        packer.pack(base)
-        packer.pack(base, (path, 1, 1))
-        packer.pack(base, (path, 1, 1))
+        request = (path, 1, 1)
+        if card.get("cake_context") is True:
+            # If exploration fails before a complete receipt, conservatively charge
+            # the reservation rather than claiming unknown partial work was free.
+            exploration_bytes = allowance
+            request, evidence = cake_request(card, base, feedback, attempt, allowance, deadline)
+            exploration_bytes = evidence["exploration_bytes"]
+            packer.allowance = allowance - exploration_bytes
+        _pack_fixture(packer, base, request)
+        if card.get("cake_context") is True:
+            out["cake_context"] = _cake_accounting(evidence, packer)
         # A fixed short fixture delay makes overlapping mock work observable.
         if deadline - time.time() <= .12:
             raise Budget("time budget exceeded")
@@ -90,4 +160,4 @@ def run_fixture(card, base, wt, link, allowance, deadline, attempt, feedback, ca
     except (Rejected, UnicodeError, OSError) as exc:
         out.update(outcome="REJECTED", reason=str(exc))
     return out | {"ended":time.monotonic_ns(), "calls":packer.calls,
-                  "tokens":packer.tokens, "cache_hits":packer.cache_hits}
+                  "tokens":packer.tokens + exploration_bytes, "cache_hits":packer.cache_hits}
