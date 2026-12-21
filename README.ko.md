@@ -147,4 +147,6 @@ python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 
 ## 라이선스
 
-Blue Silence 소프트웨어는 GNU Affero General Public License 버전 3(AGPL-3.0-only)으로 배포합니다. [LICENSE](LICENSE) 전문을 참고하세요. 제삼자 자료가 있는 경우 각 권리와 라이선스는 그대로 적용됩니다.
+Blue Silence는 앞으로 [PolyForm Noncommercial License 1.0.0](LICENSE)에 따른 소스 공개형 소프트웨어로 배포합니다. 라이선스 조건 내 비상업적 사용·수정·재배포를 허용합니다. 상업적 이용은 라이선스가 허용하는 경우(특정 기관 예외 포함)를 제외하고 해당 권리자의 별도 허가가 필요합니다.
+
+이미 [AGPL-3.0-only로 공개된 버전](https://github.com/pullyo/blue-silence/tree/4d41664148bb3ada9e02d81f5ec88261e4455d31)은 기존 라이선스로 이용할 수 있으며 이전에 부여된 권한을 소급 철회하지 않습니다. 제삼자 자료가 있는 경우 각 권리와 라이선스가 그대로 적용됩니다.

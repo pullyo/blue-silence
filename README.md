@@ -161,4 +161,6 @@ python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 
 ## License
 
-Blue Silence software is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). See [LICENSE](LICENSE). Third-party materials, if any, remain subject to their respective rights and licenses.
+Blue Silence is now distributed as source-available software under the [PolyForm Noncommercial License 1.0.0](LICENSE). Noncommercial use, modifications and redistribution are allowed subject to the license terms. Commercial applications require separate permission from the relevant rights holders unless permitted by those terms (including the specified organization exceptions).
+
+The earlier [AGPL-3.0-only revision](https://github.com/pullyo/blue-silence/tree/4d41664148bb3ada9e02d81f5ec88261e4455d31) remains available under its original license; previously granted rights are not revoked. Third-party materials, if any, remain subject to their respective rights and licenses.
