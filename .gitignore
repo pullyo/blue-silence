@@ -5,3 +5,8 @@ __pycache__/
 .env
 .env.*
 *.sqlite3*
+
+# Local development tools
+/.venv-dev/
+/.pytest_cache/
+/.ruff_cache/
