@@ -16,7 +16,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-def start_pty(columns=100, reduced=False, rows=30, commands=b"/exit\n", wait_after_prompt=0, term_program="Apple_Terminal", multiplexer=False, banner="cauldron", wait_for_frames=0):
+def start_pty(columns=100, reduced=False, rows=30, commands=b"/exit\n", wait_after_prompt=0, term_program="Apple_Terminal", multiplexer=False, banner="cauldron", wait_for_frames=0, require_echo=False):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
     env = os.environ | {"TERM":"xterm-256color","COLUMNS":str(columns),"LINES":str(rows)}
@@ -42,6 +42,8 @@ def start_pty(columns=100, reduced=False, rows=30, commands=b"/exit\n", wait_aft
         while time.monotonic() < until:
             if (prompt_at is not None and not sent and time.monotonic() >= prompt_at + wait_after_prompt
                     and raw.count(b"\x1b[21A") >= wait_for_frames):
+                if require_echo and not termios.tcgetattr(master)[3] & termios.ECHO:
+                    raise AssertionError("splash disabled terminal input echo")
                 os.write(master, commands)
                 sent = True
             if not select.select([master],[],[],.05)[0]:
@@ -81,6 +83,10 @@ class LogoTests(unittest.TestCase):
         self.assertNotIn("╭─────────────────", output)
         self.assertGreaterEqual(after.count("\x1b[21A"), 12)
         self.assertIn("/exit", after)
+
+    def test_animation_preserves_terminal_echo_while_waiting(self):
+        output = start_pty(wait_for_frames=1, require_echo=True)
+        self.assertIn(b"/exit", output)
 
     def test_bubbles_move_but_the_pot_is_fixed(self):
         from ownerchef import cauldron

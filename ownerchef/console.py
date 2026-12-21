@@ -167,10 +167,17 @@ class ConsoleBoard(ui.Board):
         # canonical editing before the single shared reader accepts the line.
         try:
             import termios
-            import tty
             fd = sys.stdin.fileno()
             original = termios.tcgetattr(fd)
-            tty.setcbreak(fd, termios.TCSANOW)
+            # Observe the first keystroke without consuming it or suppressing
+            # the terminal's existing echo. tty.setcbreak clears ECHO, which
+            # can hide an entire pasted line on POSIX terminals.
+            preview = original[:]
+            preview[6] = original[6][:]
+            preview[3] &= ~termios.ICANON
+            preview[6][termios.VMIN] = 1
+            preview[6][termios.VTIME] = 0
+            termios.tcsetattr(fd, termios.TCSANOW, preview)
         except (ImportError, OSError, ValueError):
             return self._read_prompt(prompt)
         sys.stdout.write(prompt)
@@ -187,9 +194,9 @@ class ConsoleBoard(ui.Board):
                 sys.stdout.flush()
         finally:
             termios.tcsetattr(fd, termios.TCSANOW, original)
-            sys.stdout.write("\r\x1b[2K")
-            sys.stdout.flush()
-        return self._read_prompt(prompt)
+        # The first prompt is still visible and input may already be echoed.
+        # Do not erase or reprint that line before the single reader consumes it.
+        return self._read_prompt("")
 
     def board_row(self):
         entries = []
