@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "A local synthetic task harness with independent verification"
 readme = "README.md"
 requires-python = ">=3.11"
-license = "AGPL-3.0-only"
+license = "PolyForm-Noncommercial-1.0.0"
 license-files = ["LICENSE"]
 dependencies = []
 
