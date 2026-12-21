@@ -158,3 +158,7 @@ For full-bleed silent background-cell playback, run `./blusil video` (`video --f
 ```sh
 python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 ```
+
+## License
+
+Blue Silence software is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). See [LICENSE](LICENSE). Third-party materials, if any, remain subject to their respective rights and licenses.

@@ -144,3 +144,7 @@ state="$(mktemp -d)/state"
 ```sh
 python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 ```
+
+## 라이선스
+
+Blue Silence 소프트웨어는 GNU Affero General Public License 버전 3(AGPL-3.0-only)으로 배포합니다. [LICENSE](LICENSE) 전문을 참고하세요. 제삼자 자료가 있는 경우 각 권리와 라이선스는 그대로 적용됩니다.
