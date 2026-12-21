@@ -10,7 +10,7 @@ from .handoff import read_database
 
 def _boundary(ctl, job_id):
     row = ctl.job(job_id)
-    if row["status"] != "RUNNING":
+    if row["status"] not in {"RUNNING", "PAUSED"}:
         raise ValueError("checkpoint requires a partial running job")
     spec = json.loads(row["spec"])
     if validate(spec) != spec or digest(spec) != row["spec_hash"] or spec["id"] != job_id:

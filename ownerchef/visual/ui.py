@@ -5,16 +5,18 @@ from pathlib import Path
 import shutil
 import sqlite3
 import sys
+import threading
 import unicodedata
 
 from .. import handoff
 from ..controller import Controller
 from ..store import connect, locked, state_root
+from ..steering import TerminalPause
 
 LABEL = {"storage":"저장 로직", "screen":"설정 화면", "summary":"통합 요약"}
-STATE = {"QUEUED":"대기", "RUNNING":"작업 중", "READY_TO_VERIFY":"검수 대기",
+STATE = {"QUEUED":"대기", "RUNNING":"작업 중", "PAUSED":"일시 중지", "READY_TO_VERIFY":"검수 대기",
          "VERIFIED":"검수 통과", "BLOCKED":"중단", "REJECTED":"변경 거부", "FAILED":"검수 실패"}
-REASONS = {"unfinished execution intent; no automatic replay":"이전 실행 결과가 불명확해 다시 실행하지 않았어요.",
+REASONS = {"OPERATOR_PAUSED":"사용자 요청으로 안전한 배치 경계에서 멈췄어요.","unfinished execution intent; no automatic replay":"이전 실행 결과가 불명확해 다시 실행하지 않았어요.",
            "verification failed after one repair":"한 번 재시도했지만 검수를 통과하지 못했어요.",
            "frozen snapshot does not match the current artifact":"검수할 때의 버전과 현재 산출물이 달라요."}
 DEMO = Path(__file__).resolve().parents[2] / "examples" / "settings-demo.json"
@@ -87,16 +89,26 @@ class Board:
             self.line(f"  ✓ 최종 검수 · 스냅샷 {result['snapshot_hash'][:12]}")
         if result["reason"]:
             self.line("  ! " + visible(REASONS.get(result["reason"],result["reason"])))
+        quality = result.get("quality")
+        if quality and quality["penalty_points"]:
+            self.line(f"  품질 벌점: {quality['penalty_points']}점 (기록된 검증·거부 증거)")
         if "resume_block" in result:
             bookmark = json.dumps(result["resume_block"], ensure_ascii=False, separators=(",", ":"))
             self.line(f"  책갈피 ({result['resume_block_bytes']} B): " + visible(bookmark))
         self.line("  모의 셰프 · 실제 AI 호출 없음")
 
-def invoke(state, board, command, arg):
+def invoke(state, board, command, arg, *, prefer=None):
     root = state_root(state)
     with locked(root), connect(root) as db:
-        ctl = Controller(db,root,progress=board.event)
-        out = getattr(ctl,command)(arg)
+        interrupt = (TerminalPause(sys.stdin, defer=board.deferred_commands.append,
+                                    on_line=board.receive_steering)
+                     if command in {"start", "resume"} and threading.current_thread() is threading.main_thread()
+                     and hasattr(board, "deferred_commands")
+                     else None)
+        if interrupt is not None and interrupt.enabled:
+            board.line("  Enter 또는 /pause: 안전한 배치 경계에서 일시 중지 (입력은 실행하지 않음)")
+        ctl = Controller(db,root,progress=board.event,interrupt_requested=interrupt)
+        out = (ctl.resume(arg, prefer=prefer) if command == "resume" else getattr(ctl,command)(arg))
         if command == "start":
             # At most one bounded repair is allowed by the controller.
             for _ in range(2):
@@ -140,7 +152,7 @@ def main(state, spec=None):
         elif choice:
             board.line("  0~5 중에서 골라 주세요.")
 
-def action(state, board, command, arg):
+def action(state, board, command, arg, *, prefer=None):
     try:
         if command == "context":
             from ..store import search_state
@@ -157,7 +169,8 @@ def action(state, board, command, arg):
             return 0
         if command == "start" and isinstance(arg,str):
             arg = Path(arg).expanduser()
-        result = invoke(state,board,command,arg)
+        result = (invoke(state,board,command,arg,prefer=prefer) if prefer is not None
+                  else invoke(state,board,command,arg))
         if command == "inspect":
             board.render_evidence(result)
         else:
