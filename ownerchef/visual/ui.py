@@ -100,10 +100,10 @@ class Board:
 def invoke(state, board, command, arg, *, prefer=None):
     root = state_root(state)
     with locked(root), connect(root) as db:
-        interrupt = (TerminalPause(sys.stdin, defer=board.deferred_commands.append,
+        interrupt = (TerminalPause(sys.stdin, reader=board.terminal_input, defer=board.defer_command,
                                     on_line=board.receive_steering)
                      if command in {"start", "resume"} and threading.current_thread() is threading.main_thread()
-                     and hasattr(board, "deferred_commands")
+                     and hasattr(board, "terminal_input")
                      else None)
         if interrupt is not None and interrupt.enabled:
             board.line("  Enter 또는 /pause: 안전한 배치 경계에서 일시 중지 (입력은 실행하지 않음)")
