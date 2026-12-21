@@ -1,15 +1,77 @@
-# Blue Silence v0.1 · 합성 실행 데모
+<div align="center">
 
-주방장(고정 레시피) → 작업 카드 → 준비된 카드 배정(최대 2장 동시) →
-분리된 Git worktree의 모의 셰프 → 제어기 통합 → 독립 검수.
+<img src="docs/blue-silence-art.png" alt="Blue Silence (blusil) artwork" width="420" />
 
-실제 프로젝트 지원이나 OS 샌드박스가 아닙니다. Python 3.11+와 로컬 Git만
-필요합니다. 외부 Python 패키지, 네트워크, 모델 API, Hermes/OMH가 필요 없습니다.
-합성 텍스트 파일만 지원하고 임의 셸 명령이나 작업자가 만든 파일은 실행하지 않습니다.
-주방장은 지정된 고정 레시피를 작업 카드로 바꿉니다. 자유문장으로 계획을
-생성하지 않습니다. 직접 작성한 단일 카드나 {id, cards} 작업 명세도 받습니다.
+# Blue Silence (blusil)
 
-## 맥 터미널에서 시작
+**Run tasks in parallel. Verify results independently. Zero dependencies.**
+
+<p>
+  <strong>English</strong> · <a href="README.ko.md">한국어</a>
+</p>
+
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)
+![Git worktree](https://img.shields.io/badge/Git-worktree-F05032?style=flat-square&logo=git&logoColor=white)
+![Zero dependencies](https://img.shields.io/badge/Zero-dependencies-2ea44f?style=flat-square)
+![Offline only](https://img.shields.io/badge/Offline-only-1e3a8a?style=flat-square)
+![v0.1 prototype](https://img.shields.io/badge/v0.1-prototype-f59e0b?style=flat-square)
+
+</div>
+
+---
+
+Most multi-agent demos blur planning, execution, and verification into one loop. When something fails or changes on disk, it is hard to tell what actually ran or whether the result can still be trusted.
+
+**Blue Silence (`blusil`)** separates those roles into a minimal, deterministic, offline prototype built only on **Python 3.11+** and **local Git**:
+
+- **Parallel by isolation** — up to 2 ready task cards execute concurrently inside separate Git worktrees.
+- **Single-writer state** — only the controller writes to SQLite, recording intent and idempotency keys before receipts and integration results in the same transaction.
+- **Independent verification** — the verifier never runs worker code; it checks snapshot hashes and fixed conditions instead.
+- **No black boxes** — zero external packages, zero network calls, zero model APIs required.
+
+> [!NOTE]
+> `v0.1` is an **offline synthetic execution demo**. It operates on known synthetic text files, builds plans from fixed recipes (or explicit `{id, cards}` JSON specs), and does not execute arbitrary shell commands or act as an OS sandbox.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A["Chef<br/>(fixed recipe)"] --> B["Card validation"]
+    B --> C["Dispatcher<br/>(up to 2 concurrent)"]
+    C --> D["Isolated Git worktrees<br/>Mock chefs A / B"]
+    D --> E["Controller merge<br/>(SQLite single-writer)"]
+    E --> F["Independent verifier<br/>(snapshot hash check)"]
+```
+
+## Requirements and compatibility
+
+Python 3.11+ and local Git on macOS or Linux (POSIX). On Windows use WSL2 because the state lock uses `fcntl.flock`. The public CLI is `blusil`; the internal `ownerchef` package, `.owner-chef-state` marker and legacy entrypoint remain for compatibility.
+
+## New in the synthetic prototype
+
+- Event-driven scheduling, shared facts, progress graph, bounded trace search and mock provider rotation.
+- Observation-bound integration and one-use exact-call approvals, with fail-closed policy checks.
+- Local context archive (FTS5 or LIKE fallback), bounded previews and a 2 KB resume bookmark.
+- Read-only handoff and partial checkpoint verification. The receiver compares an exported report with the same trusted local state, **not** an unverified external report.
+- Optional visual modules now live in `ownerchef/visual/`, retaining legacy imports.
+
+All of these are local synthetic demonstrations. Real-model or cross-device harness integration and OS isolation remain unverified. See the [detailed Korean guide](docs/guide.ko.md) for commands and limitations.
+
+### Partial handoff demonstration
+
+```sh
+state="$(mktemp -d)/state"
+./blusil --state "$state" start examples/settings-demo.json --one-batch
+./blusil --state "$state" checkpoint settings
+./blusil --state "$state" checkpoint-inspect settings > settings-checkpoint.json
+./blusil --state "$state" handoff-check settings settings-checkpoint.json
+./blusil --state "$state" resume settings
+./blusil --state "$state" verify settings
+```
+
+The receiving check identifies two reusable cards and one pending card without running workers or granting execution authority.
+
+## Quick Start
 
 ```sh
 git clone https://github.com/pullyo/blue-silence.git
@@ -17,11 +79,9 @@ cd blue-silence
 ./blusil
 ```
 
-첫 입력에서 Enter나 `/demo`를 누르면 합성 데모를 실행합니다.
-기존 설치는 프로젝트 폴더에서 `./blusil`을 실행하면 됩니다.
-기존 `python3 -B -m ownerchef` 명령도 계속 사용할 수 있습니다.
+Press **Enter** (or type `/demo`) at the `blusil ❯` prompt to launch the synthetic demo. The legacy module entrypoint `python3 -B -m ownerchef` remains available.
 
-## JSON 명령으로 데모 실행
+### Run via JSON CLI
 
 ```sh
 state="$(mktemp -d)/state"
@@ -30,100 +90,71 @@ state="$(mktemp -d)/state"
 ./blusil --state "$state" verify settings
 ```
 
-정상 상태는 READY_TO_VERIFY → VERIFIED입니다. start의 attempt_log에서
-storage와 screen의 실행 구간이 겹치고 summary는 그 둘이 끝난 뒤 시작합니다.
-시간은 같은 컴퓨터 내 비교를 위한 단조 시계 나노초 값입니다. Git 작업 공간
-준비는 직렬이며, 모의 워커 실행 구간만 병렬입니다.
+- Normal lifecycle: `READY_TO_VERIFY → VERIFIED`.
+- In `start`'s `attempt_log`, `storage` and `screen` overlap in time while `summary` starts only after both finish (monotonic nanosecond timestamps). Git workspace setup is serial; only the mock worker execution windows overlap.
+- Resume an interrupted run with `./blusil --state "$state" resume settings`. Execution intents without a receipt stay `BLOCKED` and are never re-run automatically.
+- On verification failure, the affected card and downstream cards are reassigned once within budget. Re-run `verify` when status returns to `READY_TO_VERIFY`.
+- Parse JSON `status` for automation. Exit code `2` indicates invalid input or runtime environment error.
 
-같은 셸에서 중단된 데모에 대해
-`./blusil --state "$state" resume settings`를 실행합니다.
-영수증 없는 실행 의도는 BLOCKED로 남기며 자동 재실행하지 않습니다.
-검수 실패 시 관련 카드와 그 후속 카드를 예산 안에서 한 번 재배정합니다.
-재배정 후 READY_TO_VERIFY이면 verify를 다시 실행합니다. 결과는 JSON의
-status를 기준으로 읽으세요. 종료 코드 2는 잘못된 입력 또는 실행 환경 오류입니다.
+## Guarantees & Boundaries
 
-## 경계와 증거
+| Area | Guarantee / Boundary |
+| --- | --- |
+| **Controller / SQLite** | Single writer only. Intent and idempotency key are persisted before recording the receipt and integration result in one transaction. |
+| **File Scope** | Only known synthetic paths may be modified; new files, deletions, and test edits are rejected. Overlapping concurrent edits never auto-overwrite. |
+| **Independent Verification** | Changed code is never executed. The verifier validates stored snapshots against current artifact hashes and fixed checks. After artifacts change, prior PASS records are kept as history but no longer count toward current completion. |
+| **Context Cap** | 8,000 serialized UTF-8 bytes per call (token approximation), per-card cumulative input cap, and 12 total calls max (cache hits count toward input). Not a real tokenizer or model cost metric. |
+| **Trust Boundary** | The state directory is trusted local storage. Defending against adversarial processes, concurrent external writes, or running real-world projects is out of scope. |
 
-- 제어기만 SQLite에 씁니다. 의도와 멱등 키를 먼저 저장하고 영수증과 통합
-  결과는 같은 트랜잭션에 기록합니다.
-- 알려진 합성 경로만 수정할 수 있고, 새 파일·삭제·테스트 변경은 허용하지 않습니다.
-  동시 수정 범위가 겹치면 자동으로 덮어쓰지 않습니다.
-- 검수기는 변경된 코드를 실행하지 않고, 저장된 스냅샷과 현재 산출물 해시를
-  확인한 뒤 고정 조건을 검사합니다. 이전 검수 기록은 보관되지만, 산출물 변경 후
-  status/verify에서 현재 완료 판정에는 사용되지 않습니다.
-- 문맥 상한은 호출당 UTF-8 직렬화 바이트 8,000(토큰의 근사 단위)과
-  카드별 누적 입력량, 총 12회 호출입니다. 캐시 히트도 문맥 입력량에는 포함합니다.
-  실제 모델 토크나이저나 비용·성능 수치가 아닙니다.
-- 상태 디렉터리는 로컬 사용자가 관리하는 신뢰 경계입니다. 적대적인 프로세스와
-  동시 파일 변경을 견디는 보안 경계, 실사용 프로젝트 실행은 범위 밖입니다.
-
-## 파일
-
-- ownerchef/chef.py, contracts.py: 작업 분해, 카드 검증
-- ownerchef/controller.py, store.py: 배정/상태/재개와 SQLite 기록
-- ownerchef/worker.py, workspace.py: 모의 셰프/문맥 조립과 합성 Git 작업 영역
-- ownerchef/verifier.py, __main__.py: 검수와 CLI
-- examples/settings-demo.json, tests/test_cli.py, docs/implementation-plan.md
-
-```sh
-python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
-```
-
-## 터미널 콘솔
+## Interactive Console
 
 ```sh
 ./blusil
 ```
 
-`blusil ❯`에서 첫 입력으로 Enter를 누르거나 `/demo`를 입력하면 새 모의 작업을
-엽니다. 넓은 터미널은 작업 카드가 한 줄에서 갱신되고, 좁은 창이나 파일로
-출력할 때는 각 카드를 텍스트로 남깁니다. 작업 목표, 병렬 배정, 통합과 독립
-검수를 화면에서 확인할 수 있습니다.
+At `blusil ❯`:
+- `Enter` or `/demo` — start a new synthetic run.
+- `/inspect` (or `/inspect <job-id>`) — view changed files, check names, exit codes, logs, and snapshot hashes.
+- `/status` — list jobs and current states.
+- `/start "path with spaces.json"` — run a custom task spec.
+- `/help` / `/exit` — show all commands or quit.
 
-- `/inspect`: 가장 최근 등록된 작업의 변경 파일, 검수 이름과 종료 코드,
-  로그와 스냅샷 해시를 확인합니다. 특정 작업은 `/inspect <작업 ID>`로 엽니다.
-  산출물이 바뀌면 과거 검수 기록은 남아도 현재 통과로 표시하지 않습니다.
-- `/status`: 작업 목록과 현황. `/start "경로에 공백이 있는 파일.json"`: 작업 명세 열기.
-- `/help`: 전체 명령. `/exit`: 종료.
+The console never executes free-form prompts or arbitrary shell commands. Use `./blusil shell` to specify console mode explicitly, or `./blusil ui` for the legacy numbered menu. State defaults to `.owner-chef-state` unless `--state <path>` is passed.
 
-콘솔은 일반 문장이나 임의 셸 명령을 실행하지 않습니다. 모드를 명시하려면
-`./blusil shell`을 사용하세요.
+<details>
+<summary><strong>Banner & Optional Visual Modes (cauldron, split, video)</strong></summary>
 
-`./blusil`은 프로젝트의 기존 `.owner-chef-state`를 그대로 사용합니다.
-별도 상태를 원하면 `--state <경로>`를 지정할 수 있습니다.
-기존 번호 메뉴는 `./blusil ui`에서, JSON 자동화는
-기존 `start`·`status`·`resume`·`verify` 명령에서 그대로 쓸 수
-있습니다. 새 UI는 `ownerchef/console.py`에 있습니다.
+#### Terminal Banners
+- Default macOS Terminal view is minimal text (name, mode, quick commands).
+- Set `OWNER_CHEF_BANNER=cauldron ./blusil` for the animated cauldron banner (`OWNER_CHEF_NO_MOTION=1` disables motion).
+- Direct iTerm2 sessions show the embedded GIF without `imgcat`. Set `OWNER_CHEF_BANNER=minimal ./blusil` to force text mode.
 
-맥 기본 터미널의 기본 시작 화면은 그림 없이 이름, 모의 모드, 자주 쓰는 명령을
-먼저 표시합니다. 창이 좁으면 기호를 빼고 명령을 여러 줄로 나눕니다.
-
-가마솥 애니메이션을 다시 보려면 `OWNER_CHEF_BANNER=cauldron ./blusil`를
-실행하세요. 충분히 넓은 컬러 창에서는 첫 입력을 기다리는 동안 김과 거품이 움직입니다.
-`OWNER_CHEF_NO_MOTION=1`을 주면 움직이지 않습니다.
-
-iTerm2의 직접 세션은 내장 GIF를 표시합니다. 별도 `imgcat` 설치는 필요하지 않습니다.
-iTerm2에서도 텍스트 시작 화면을 쓰려면
-`OWNER_CHEF_BANNER=minimal ./blusil`를 실행하세요.
-
-## 좌우 분할 터미널
-
+#### Split & Full Video Modes (local silent playback)
 ```sh
 ./blusil split
 ```
+Plays a local grayscale ASCII video on the left alongside the console and verification logs on the right (FFmpeg required, muted). Defaults to `~/.local/share/owner-chef/bad-apple.mp4` or pass `split --video "/path/to/file.mp4"`. Commands: `/video`, `/stop`, `/exit`. No video files are bundled in this repo.
 
-왼쪽은 로컬 영상의 흑백 문자 프레임, 오른쪽은 기존 작업 명령과 검수 로그입니다.
-맥의 FFmpeg로 영상만 디코딩하며 소리는 나지 않습니다.
-기본 파일은 `~/.local/share/owner-chef/bad-apple.mp4`입니다.
-다른 로컬 MP4는 `split --video "/경로/영상.mp4"`로 고를 수 있습니다.
-`/video`는 처음부터 재생, `/stop`은 정지, `/exit`는 종료입니다.
-창이 좁거나 낮으면 오른쪽 터미널만 표시됩니다.
-영상 파일은 저장소에 포함하지 않습니다.
-출처: [Bad Apple!! 그림자 PV 원본](https://www.nicovideo.jp/watch/sm8628149),
-[Internet Archive 보존본](https://archive.org/details/nicovideo-sm8628149).
+Source reference: [Bad Apple!! shadow art PV](https://www.nicovideo.jp/watch/sm8628149) · [Internet Archive](https://archive.org/details/nicovideo-sm8628149).
 
-영상만 터미널에 꽉 차게 재생하려면 `./blusil video`를 실행하세요.
-문자 글리프 대신 터미널 칸 전체를 배경색으로 채웁니다. 기본은 가운데를
-기준으로 여백 없이 표시하므로 창 비율에 따라 가장자리가 잘릴 수 있습니다.
-`video --fit`은 검은 여백을 허용해 전체 장면을 표시합니다.
-`q`나 Esc로 종료합니다. 이 모드 역시 무음입니다.
+For full-bleed silent background-cell playback, run `./blusil video` (`video --fit` preserves aspect ratio with letterboxing). Press `q` or `Esc` to quit.
+
+</details>
+
+## Project Layout
+
+- `ownerchef/chef.py`, `contracts.py` — recipe decomposition and card validation
+- `ownerchef/controller.py`, `store.py` — dispatcher, state machine, resume logic, SQLite store
+- `ownerchef/worker.py`, `workspace.py` — mock workers, context assembly, synthetic Git worktrees
+- `ownerchef/verifier.py`, `__main__.py` — snapshot verifier and CLI entrypoint
+- `ownerchef/console.py`, `ui.py` — interactive terminal console and legacy numbered menu
+- `ownerchef/visual/` — optional banner and silent video modes (legacy module aliases retained)
+- `ownerchef/checkpoint.py`, `handoff.py`, `context_filter.py`, `resume_block.py` — read-only handoff, context archive and recovery
+- `examples/settings-demo.json`, `tests/test_cli.py`, `docs/implementation-plan.md`, `docs/console-workboard.md`
+- `docs/blue-silence-art.png` — README artwork
+
+## Tests
+
+```sh
+python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
+```
