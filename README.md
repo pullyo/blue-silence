@@ -45,7 +45,7 @@ flowchart LR
 
 ## Requirements and compatibility
 
-Python 3.11+ and local Git on macOS or Linux (POSIX). On Windows use WSL2 because the state lock uses `fcntl.flock`. The public CLI is `blusil`; the internal `ownerchef` package, `.owner-chef-state` marker and legacy entrypoint remain for compatibility.
+Python 3.11+ and local Git; macOS and Linux (POSIX) are target platforms. On Windows use WSL2 because the state lock uses `fcntl.flock`. A new remote CI pass on Ubuntu/macOS has not yet been confirmed. The public CLI is `blusil`; the internal `ownerchef` package, `.owner-chef-state` marker and legacy entrypoint remain for compatibility.
 
 ## New in the synthetic prototype
 
@@ -53,9 +53,18 @@ Python 3.11+ and local Git on macOS or Linux (POSIX). On Windows use WSL2 becaus
 - Observation-bound integration and one-use exact-call approvals, with fail-closed policy checks.
 - Local context archive (FTS5 or LIKE fallback), bounded previews and a 2 KB resume bookmark.
 - Read-only handoff and partial checkpoint verification. The receiver compares an exported report with the same trusted local state, **not** an unverified external report.
+- **Cake (exploration):** optional `cake_context: true` on an explicit synthetic card selects bounded source context through controller/worker integration; the original scope and independent verification remain unchanged. [Design](docs/cake-architecture.md)
+- **Steering (control):** safe boundary pauses and priority changes among existing ready cards; no actual LLM streaming interrupt.
 - Optional visual modules now live in `ownerchef/visual/`, retaining legacy imports.
 
-All of these are local synthetic demonstrations. Real-model or cross-device harness integration and OS isolation remain unverified. See the [detailed Korean guide](docs/guide.ko.md) for commands and limitations.
+These implemented features are local synthetic demonstrations. Cake's optional integration does not establish actual model-token savings or arbitrary-project exploration. Real-model execution, external harness integration and OS isolation remain unverified. See the [detailed Korean guide](docs/guide.ko.md) for commands and limitations.
+
+### Design and research (not runtime features)
+
+- **Kimchi Master (memory):** evidence-based memory lifecycle with version-bound human review; [design only](docs/kimchi-master.md).
+- **Dynamic planning:** bounded read-only planning previews and synthetic schedule proposals; [design only](docs/dynamic-planning.md).
+- **Local advisor:** isolated synthetic intent-classification pilot; [research only](docs/local-advisor-pilot.md). No automatic routing or tool authority.
+- [v0.2 design and review priorities](docs/blusil-design-v02.md): proposed measurements distinguish exploration bytes, delivered context bytes and any separately measured model tokens/cost; no model savings are claimed.
 
 ### Partial handoff demonstration
 
