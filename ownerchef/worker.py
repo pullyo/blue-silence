@@ -4,6 +4,7 @@ import time
 
 from .contracts import Budget, Rejected, SYSTEM, canonical, digest
 from .workspace import scan, changes
+from .process import fixture_call
 
 class ContextPacker:
     def __init__(self, card, allowance, deadline, feedback, call_limit):
@@ -41,7 +42,22 @@ class ContextPacker:
         self.calls += 1
         return pack
 
-def run(card, base, wt, link, allowance, deadline, attempt, feedback, call_limit):
+def run(card, base, wt, link, allowance, deadline, attempt, feedback, call_limit, *, provider="mock"):
+    data = dict(card=card, base=base, link=link.hex(), allowance=allowance, deadline=deadline,
+                attempt=attempt, feedback=feedback, call_limit=call_limit,
+                crash=os.environ.get("OWNER_CHEF_FIXTURE_CRASH") == "after-write")
+    try:
+        _, result = fixture_call("worker", data, cwd=wt, timeout=deadline-time.time())
+        return result
+    # No child receipt means actual usage is unknown. Charge the reserved
+    # budget rather than treating a failed child as having done no work.
+    except Budget as exc:
+        return {"outcome":"BLOCKED","reason":str(exc),"tokens":allowance,"calls":call_limit}
+    except (Rejected, OSError) as exc:
+        return {"outcome":"REJECTED","reason":str(exc),"tokens":allowance,"calls":call_limit}
+
+
+def run_fixture(card, base, wt, link, allowance, deadline, attempt, feedback, call_limit, crash=False):
     packer = ContextPacker(card, allowance, deadline, feedback, call_limit)
     out = {"started": time.monotonic_ns()}
     try:
@@ -65,7 +81,7 @@ def run(card, base, wt, link, allowance, deadline, attempt, feedback, call_limit
             for target in card["allow_files"]:
                 (wt / target).write_text("wrong\n" if card["fixture"] == "repair" and attempt == 1
                                          else "ready\n", encoding="utf-8")
-        if os.environ.get("OWNER_CHEF_FIXTURE_CRASH") == "after-write":
+        if crash:
             os._exit(86)
         packer.check()
         out.update(outcome="PROPOSED", patch=changes(base, scan(wt, link), card))

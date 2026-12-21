@@ -3,7 +3,8 @@ import json
 import sqlite3
 import sys
 
-from . import console, fullvideo, split, ui
+from . import checkpoint, console, handoff
+from .visual import ui
 from .controller import Controller
 from .store import connect, locked, state_root
 
@@ -11,10 +12,34 @@ def main(*, default_state=".owner-chef-state"):
     parser = argparse.ArgumentParser(prog="blusil", description="Blue Silence: synthetic-only task harness")
     parser.add_argument("--state", default=default_state)
     sub = parser.add_subparsers(dest="command")
-    sub.add_parser("start").add_argument("spec")
+    start = sub.add_parser("start")
+    start.add_argument("spec")
+    start.add_argument("--one-batch", action="store_true", help="pause after one synthetic batch")
+    start.add_argument("--context-demo", action="store_true", help="archive a generated synthetic diagnostic output")
+    start.add_argument("--no-channel", action="store_true", help="simulate unavailable local approval channel")
     sub.add_parser("status").add_argument("id",nargs="?")
-    for command in ("resume","verify"):
-        sub.add_parser(command).add_argument("id")
+    search = sub.add_parser("context-search", help="read only bounded snippets from a job context archive")
+    search.add_argument("id")
+    search.add_argument("query")
+    search.add_argument("--limit", type=int, default=5)
+    resume = sub.add_parser("resume")
+    resume.add_argument("id")
+    resume.add_argument("--approval", help="consume one exact approved call")
+    resume.add_argument("--no-channel", action="store_true", help="simulate unavailable local approval channel")
+    sub.add_parser("verify").add_argument("id")
+    request = sub.add_parser("approval-request", help="preview an exact synthetic call")
+    request.add_argument("id")
+    request.add_argument("card")
+    request.add_argument("--no-channel", action="store_true", help="deny an approval request without a local channel")
+    approve = sub.add_parser("approve", help="approve a previewed exact call once")
+    approve.add_argument("id")
+    approve.add_argument("approval")
+    sub.add_parser("handoff", help="export a read-only JSON handoff").add_argument("id")
+    sub.add_parser("checkpoint", help="freeze and verify a partial synthetic job").add_argument("id")
+    sub.add_parser("checkpoint-inspect", help="read and check a local partial handoff").add_argument("id")
+    receiver = sub.add_parser("handoff-check", help="compare a received checkpoint with local evidence")
+    receiver.add_argument("id")
+    receiver.add_argument("report")
     sub.add_parser("ui", help="open the human-readable terminal board").add_argument("spec",nargs="?")
     sub.add_parser("shell", help="open the interactive Blue Silence console")
     sub.add_parser("split", help="open a split console with local video").add_argument("--video")
@@ -23,8 +48,12 @@ def main(*, default_state=".owner-chef-state"):
     full.add_argument("--fit",action="store_true",help="show all of the image with black margins")
     args = parser.parse_args()
     if args.command == "video":
+        from .visual import fullvideo
+
         return fullvideo.main(args.video,args.fit)
     if args.command == "split":
+        from .visual import split
+
         try:
             return split.main(args.state,args.video)
         except KeyboardInterrupt:
@@ -39,13 +68,37 @@ def main(*, default_state=".owner-chef-state"):
             print("\n중단했어요. 다음 실행에서 작업 상태를 확인하세요.")
             return 130
     if args.command is None:
-        parser.error("command required; use shell, ui or start/status/resume/verify")
+        parser.error("command required; use shell, ui or start/status/resume/verify/handoff")
     try:
-        root = state_root(args.state)
-        with locked(root), connect(root) as db:
-            ctl = Controller(db,root)
-            value = ctl.start(args.spec) if args.command == "start" else getattr(ctl,args.command)(args.id)
-        print(json.dumps(value,ensure_ascii=False,indent=2))
+        if args.command == "context-search":
+            from .store import search_state
+
+            value = search_state(args.state, args.id, args.query, limit=args.limit)
+        elif args.command == "handoff":
+            value = handoff.export(args.state, args.id)
+        elif args.command == "handoff-check":
+            value = checkpoint.receive(args.state, args.id, args.report)
+        else:
+            if args.command == "checkpoint-inspect":
+                value = checkpoint.inspect(args.state, args.id)
+            else:
+                root = state_root(args.state, create=args.command != "checkpoint")
+                with locked(root), connect(root) as db:
+                    ctl = Controller(db,root,context_demo=getattr(args, "context_demo", False),
+                                     channel_available=not getattr(args, "no_channel", False))
+                    if args.command == "start":
+                        value = ctl.start(args.spec, one_batch=args.one_batch)
+                    elif args.command == "resume":
+                        value = ctl.resume(args.id, approval_id=args.approval)
+                    elif args.command == "approval-request":
+                        value = ctl.approval_request(args.id, args.card)
+                    elif args.command == "approve":
+                        value = ctl.approve(args.id, args.approval)
+                    elif args.command == "checkpoint":
+                        value = checkpoint.publish(ctl, args.id)
+                    else:
+                        value = getattr(ctl,args.command)(args.id)
+        print(json.dumps(value,ensure_ascii=args.command == "context-search",indent=2))
         return 0
     except (ValueError, OSError, sqlite3.Error) as exc:
         print(json.dumps({"error":str(exc)},ensure_ascii=False))

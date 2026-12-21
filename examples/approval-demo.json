@@ -1,0 +1,13 @@
+{
+  "id": "approval-demo",
+  "goal": "합성 저장 파일의 준비 상태만 바꾼다.",
+  "requires": [],
+  "ensures": ["ready"],
+  "allow_files": ["storage.txt"],
+  "forbid_files": ["tests/contract.txt"],
+  "max_tokens": 8000,
+  "max_attempts": 2,
+  "max_seconds": 30,
+  "verify_cmd": "fixture-ready",
+  "requires_approval": true
+}

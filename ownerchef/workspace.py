@@ -6,7 +6,7 @@ import stat
 import subprocess
 import time
 
-from .contracts import BASE, EDITABLE, Budget, Rejected, pathname
+from .contracts import BASE, EDITABLE, Budget, Rejected, digest, identifier, pathname
 
 def git(root, deadline, *args):
     remaining = deadline - time.time()
@@ -67,6 +67,40 @@ def scan(root, gitlink=None):
         raise Rejected("missing worktree metadata")
     return out
 
+def observation_path(root, job, tree):
+    return root / ("observation-" + identifier(job) + "-" + digest(tree))
+
+
+def observation_hash(root, job, tree, *, create=False):
+    """Observe the unchanged controller-owned synthetic base, not a worker copy."""
+    base = observation_path(root, job, tree)
+    if create and not os.path.lexists(base):
+        materialize(base, tree)
+    names = {"."}
+    for filename in tree:
+        path = Path(pathname(filename))
+        names.update(parent.as_posix() for parent in path.parents)
+        names.add(path.as_posix())
+
+    def metadata():
+        result = {}
+        for name in sorted(names):
+            entry = base / name
+            info = entry.lstat()
+            if not (stat.S_ISDIR(info.st_mode) if name not in tree else
+                    stat.S_ISREG(info.st_mode) and info.st_nlink == 1):
+                raise Rejected("STALE_OBSERVATION")
+            result[name] = [info.st_mode, info.st_dev, info.st_ino, info.st_nlink,
+                            info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+        return result
+
+    before = metadata()
+    observed = scan(base)
+    if observed != tree or metadata() != before:
+        raise Rejected("STALE_OBSERVATION")
+    return digest({"tree": observed, "metadata": before})
+
+
 def worktree(root, base, seq, deadline):
     origin = root / "fixture-git"
     if not origin.exists():
@@ -85,6 +119,41 @@ def worktree(root, base, seq, deadline):
     if scan(wt, link) != base:
         raise Rejected("worktree differs from supplied snapshot")
     return wt, link
+
+def remove_receipted_worktree(root, seq):
+    """Best-effort retirement of one registered synthetic checkout, not its origin."""
+    if type(seq) is not int or seq < 1:
+        return False
+    origin = root / "fixture-git"
+    wt = root / f"attempt-{seq}"
+    git_dir = origin / ".git"
+    registrations = git_dir / "worktrees"
+    admin = registrations / wt.name
+
+    def exact_file(path, content):
+        info = path.lstat()
+        return (stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                and info.st_size == len(content) and path.read_bytes() == content)
+
+    try:
+        if any(p.is_symlink() or not p.is_dir()
+               for p in (root, wt, origin, git_dir, registrations, admin)):
+            return False
+        link = b"gitdir: " + os.fsencode(admin) + b"\n"
+        if (not exact_file(wt / ".git", link)
+                or not exact_file(admin / "gitdir", os.fsencode(wt / ".git") + b"\n")
+                or not exact_file(admin / "commondir", b"../..\n")):
+            return False
+        # A genuine synthetic attempt is normally dirty. Refuse to remove
+        # unexpected files, symlinks or executables even when Git would allow it.
+        tree = scan(wt, link)
+        if (set(tree) != set(BASE)
+                or any(tree[name] != value for name, value in BASE.items() if name not in EDITABLE)):
+            return False
+        git(origin, time.time() + 5, "worktree", "remove", "--force", "--", str(wt))
+        return True
+    except (OSError, Budget, ValueError, subprocess.CalledProcessError):
+        return False
 
 def changes(base, after, card):
     changed = {p for p in base.keys() | after.keys() if base.get(p) != after.get(p)}

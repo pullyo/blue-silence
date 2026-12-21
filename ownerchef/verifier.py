@@ -1,5 +1,7 @@
 """Trusted verifier reads immutable fixture data; never executes worker files."""
-from .contracts import BASE, EDITABLE, digest
+import json
+
+from .contracts import BASE, EDITABLE, canonical, digest
 
 def verify(tree, expected_hash, cards):
     actual = digest(tree)
@@ -12,3 +14,64 @@ def verify(tree, expected_hash, cards):
     return {"snapshot_hash":actual, "verifier":"fixture-ready/v1",
             "exit_code":int(bool(failed)), "failed_paths":failed,
             "log":"ready checks passed" if not failed else "not ready: " + ", ".join(failed)}
+
+
+def diff_summary(tree):
+    return sorted(k for k in BASE.keys() | tree.keys() if BASE.get(k) != tree.get(k))
+
+
+def run(tree, expected_hash, cards, *, cwd):
+    from .process import fixture_call
+    code, report = fixture_call("verify", dict(tree=tree, expected_hash=expected_hash, cards=cards),
+                                cwd=cwd, timeout=10)
+    if type(report.get("exit_code")) is not int or code != report["exit_code"]:
+        raise ValueError("verifier exit code does not match runner")
+    return report | {"runner":"fixed-python-fixture/v1", "diff_summary":diff_summary(tree)}
+
+
+def validate_receipt(report, tree, expected_hash):
+    expected_files = set(tree)
+    if (not isinstance(report, dict) or report.get("snapshot_hash") != expected_hash
+            or report.get("runner") != "fixed-python-fixture/v1"
+            or report.get("verifier") != "fixture-ready/v1"
+            or report.get("diff_summary") != diff_summary(tree)
+            or type(report.get("exit_code")) is not int or report["exit_code"] not in {0,1}
+            or not isinstance(report.get("log"), str) or not 1 <= len(report["log"]) <= 512
+            or not isinstance(report.get("failed_paths"), list) or
+            not all(isinstance(p, str) and p in expected_files for p in report["failed_paths"])
+            or report["failed_paths"] != sorted(set(report["failed_paths"]))
+            or bool(report["exit_code"]) != bool(report["failed_paths"])):
+        raise ValueError("verification receipt is incomplete or does not match snapshot")
+
+def validate_action_bindings(db, job_id, spec):
+    """A gated card cannot be verified without the recorded, consumed exact call."""
+    gated = {card["id"]: card for card in spec["cards"] if card.get("requires_approval")}
+    if not gated:
+        return
+    accepted = set()
+    for a in db.execute("SELECT * FROM attempts WHERE job=?", (job_id,)):
+        if a["card"] not in gated:
+            continue
+        intent = json.loads(a["intent"])
+        receipt = json.loads(a["receipt"] or "null")
+        grant = db.execute("SELECT * FROM exact_approvals WHERE id=? AND job=? AND card=?",
+                           (intent.get("approval_id"), job_id, a["card"])).fetchone()
+        if (receipt is None or grant is None or grant["approved_at"] is None
+                or grant["consumed_at"] is None or grant["consumed_at"] < grant["approved_at"]
+                or grant["attempt_seq"] != a["seq"] or any(grant[k] != intent.get(k)
+                    for k in ("args_sha256", "observation_id", "base_state_hash"))):
+            raise ValueError("gated attempt lacks its consumed exact approval")
+        args = json.loads(grant["arguments"])
+        if (grant["arguments"] != canonical(args) or digest(args) != grant["args_sha256"]
+                or args.get("card") != gated[a["card"]] or args.get("task_id") != job_id
+                or args.get("contract_sha256") != digest(spec) or args.get("attempt") != a["n"]
+                or args.get("provider") != intent.get("provider")
+                or args.get("input_tree_sha256") != intent.get("input_hash")
+                or args.get("feedback_sha256") != digest(intent.get("feedback"))
+                or args.get("token_allowance") != intent.get("allowance")
+                or args.get("call_limit") != intent.get("call_limit")):
+            raise ValueError("gated attempt arguments do not match its approval")
+        if receipt.get("outcome") == "PROPOSED":
+            accepted.add(a["card"])
+    if accepted != gated.keys():
+        raise ValueError("gated card lacks an approved proposal")

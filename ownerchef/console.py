@@ -11,7 +11,7 @@ import unicodedata
 from pathlib import Path
 from uuid import uuid4
 
-from . import cauldron, ui
+from .visual import cauldron, ui
 
 SPLASH_GIF = Path(__file__).resolve().parent / "assets" / "cauldron.gif"
 MAX_SPLASH_BYTES = 128 * 1024
@@ -23,6 +23,8 @@ COMMANDS = {
     "/inspect": (" [작업 ID]", "변경 파일과 검수 기록", 0, 1),
     "/resume": (" <작업 ID>", "중단된 작업 재개", 1, 1),
     "/verify": (" <작업 ID>", "고정 버전 검수", 1, 1),
+    "/handoff": (" <작업 ID>", "읽기 전용 인계 JSON", 1, 1),
+    "/context": (" <검색어>", "최근 작업의 컨텍스트 조각 조회", 1, 1),
     "/help": ("", "명령 보기", 0, 0),
     "/exit": ("", "종료", 0, 0),
 }
@@ -226,6 +228,15 @@ class ConsoleBoard(ui.Board):
             self.line("  고정 스냅샷의 변경 파일")
             for path in result["changed_files"]:
                 self.line("    " + ui.visible(path))
+        for item in result["attempt_log"]:
+            if item.get("observation_id"):
+                self.line(f"  {ui.visible(item['card'])} observation_id: {ui.visible(item['observation_id'])}")
+                self.line("    base_state_hash: " + ui.visible(item["base_state_hash"]))
+        for grant in result.get("approvals", []):
+            self.line(f"  {ui.visible(grant['card_id'])} approval_id: {ui.visible(grant['approval_id'])}"
+                      f" · consumed: {str(grant['consumed']).lower()}")
+            self.line("    observation_id: " + ui.visible(grant["observation_id"]))
+            self.line("    base_state_hash: " + ui.visible(grant["base_state_hash"]))
         current = result["verification"]
         if not current:
             self.line("  현재 유효한 통과 기록 없음")

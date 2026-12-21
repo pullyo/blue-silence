@@ -50,6 +50,14 @@ def strings(xs, check):
 def validate(raw):
     if not isinstance(raw, dict):
         raise ValueError("spec must be a JSON object")
+    routing = {k:raw[k] for k in ("provider_chain","rotate") if k in raw}
+    raw = {k:v for k,v in raw.items() if k not in routing}
+    if "provider_chain" in routing:
+        routing["provider_chain"] = strings(routing["provider_chain"], identifier)
+        if not 1 <= len(routing["provider_chain"]) <= 3:
+            raise ValueError("expected 1 to 3 mock provider names")
+    if "rotate" in routing and type(routing["rotate"]) is not bool:
+        raise ValueError("rotate must be a boolean")
     if "cards" in raw:
         if set(raw) != {"id", "cards"} or not isinstance(raw["cards"], list):
             raise ValueError("invalid workflow")
@@ -60,9 +68,11 @@ def validate(raw):
         raise ValueError("expected 1 to 8 cards")
     result = []
     for c in cards:
-        if not isinstance(c, dict) or not FIELDS <= set(c) <= FIELDS | {"fixture", "target"}:
+        if not isinstance(c, dict) or not FIELDS <= set(c) <= FIELDS | {"fixture", "target", "requires_approval"}:
             raise ValueError("unexpected or missing card fields")
         c = dict(c)
+        if "requires_approval" in c and type(c["requires_approval"]) is not bool:
+            raise ValueError("requires_approval must be a boolean")
         identifier(c["id"])
         if not isinstance(c["goal"], str) or not c["goal"].strip() or len(c["goal"]) > 600:
             raise ValueError("invalid goal")
@@ -92,4 +102,4 @@ def validate(raw):
         reached |= new
     if reached != ids:
         raise ValueError("missing dependency or dependency cycle")
-    return {"id":identifier(raw.get("id")), "cards":result}
+    return {"id":identifier(raw.get("id")), "cards":result} | routing
