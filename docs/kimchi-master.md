@@ -1,8 +1,8 @@
 # Kimchi Master — 검증 기반 기억 생명주기
 
 상태: 설계 초안 · 2026-12-22 KST · 구현 전
-기준: 로컬 Cake 포함 126개 테스트가 통과한 합성 전용 Blue Silence v0.1.
-이 문서 외 기존 코드와 테스트 변경 없음. Git 커밋/푸시 없음.
+최초 설계 기준(역사적): 로컬 Cake 포함 당시 126개 테스트가 통과한 합성 전용 Blue Silence v0.1.
+Kimchi Master 자체는 아직 구현되지 않았으며, 이 수치는 현재 테스트 총수나 CI 상태가 아니다.
 
 ## 1. 목적과 차별성
 
@@ -49,7 +49,7 @@ Kimchi Master는 메모리 관리 및 검증된 참고 정보 제공 계층이�
 | ownerchef/context_filter.py: filter_output(), store.py: context_entries/context_refs | 큰 결과 보관과 참조 pin | 원문 중복 저장 금지, 필요한 근거만 참조 |
 | ownerchef/worker.py: ContextPacker.pack() | 직렬화 8,000B/누적 호출 한도 | 숙성된 참고 정보도 해당 한도 안에서만 주입 |
 | ownerchef/resume_block.py: build_resume_block() | 2,048B 이하 상태 책갈피 | 기억 전체가 아니라 관련 ID·재확인 사유만 선택적 표시 가능 |
-| 로컬 미커밋 ownerchef/cake.py | 합성 경로·원문 근거 조회 | 기억 범위 해시 불일치의 재확인 접점 후보. 새로운 실제 파일 읽기 권한 아님 |
+| ownerchef/cake.py | 합성 경로·원문 근거 조회 | 기억 범위 해시 불일치의 재확인 접점 후보. 새로운 실제 파일 읽기 권한 아님 |
 
 ## 3. 4단계 생명주기
 
@@ -101,6 +101,8 @@ Kimchi Master는 메모리 관리 및 검증된 참고 정보 제공 계층이�
 결정마다 코드화된 reason_code + 사람이 읽을 수 있는 한 줄 이유 + 유효 근거 ID +
 시간/버전을 남긴다. 배경에서 조용히 단일 장기 기억으로 바꾸지 않는다.
 동일한 사실 참조와 후보 내용의 재심사는 상태를 임의로 초기화하지 않는다.
+후보의 keep 판정은 자격 심사일 뿐 회수 허가나 자동 승격이 아니다. 실제 회수 전에
+사용자가 정확한 memory_id/version/scope_digest의 참고 사용을 승인해야 한다.
 
 ### 3단계. 숙성: 검증 기반 승격
 
@@ -118,7 +120,7 @@ Kimchi Master는 메모리 관리 및 검증된 참고 정보 제공 계층이�
 - 검수 결과가 누락되거나 기존 범위/버전과 맞지 않으면 성공 횟수에 포함하지 않는다.
 - 충분한 독립 사례 또는 별도 비교 실험의 검토 결과가 없으면 MATURE_ADVISORY를
   부여하지 않는다. 숫자 점수는 보조 지표이고 실제 판단 가치의 확률이 아니다.
-- 사용자 검토로 숙성된 항목을 승인하더라도 지시 우선순위나 허용 권한을 부여하지 않는다.
+- MATURE_ADVISORY로의 승격도 별도의 사용자 검토가 필요하다. 숙성된 항목을 승인하더라도 지시 우선순위나 허용 권한을 부여하지 않는다.
   장기 규칙이라는 이름은 읽기 전용 조언·가설에 한정한다. 실행 정책 승격은 금지한다.
 
 ```text
@@ -156,6 +158,7 @@ ACTIVE_CANDIDATE → MATURE_ADVISORY
 | memory_journal | event_id, job_id, card_id?, attempt_seq?, check_seq?, event_type, source_ref, observed_status, observation_hash?, contract_hash, occurred_at | source_ref+event_type 유일; 참조된 원본 사실과 일치 |
 | memory_items | memory_id, version, parent_version?, claim_key, value_json, scope_digest, applicability_json, status, last_used_at?, expires_at?, created_at | (id,version) 유일; 최신 활성 버전 하나; 과거 버전 불변 |
 | memory_evidence | memory_id, version, event_id, evidence_kind, job_id, snapshot_hash?, check_seq?, outcome | 후보/재사용/재확인의 증거, 복합키 중복 금지 |
+| memory_reviews | review_id, memory_id, version, scope_digest, decision, approved_at?, revoked_at?, expires_at?, evidence_refs, rationale | 명시적 사용자 결정; 해당 버전·범위에만 적용, 철회/만료 이후 사용 금지 |
 | memory_events | seq, memory_id, version, kind, from_status, to_status, reason_code, reason_summary, reuse_job_id?, reuse_attempt_seq?, evidence_event_id?, at | append-only 심사·회수·피드백·철회 결정 이력 |
 
 신뢰 점수/서로 다른 작업 성공 횟수는 memory_evidence 집합에서 결정론적으로 계산하거나
@@ -177,6 +180,7 @@ schema version 및 조회 경로의 구형 DB 호환을 테스트한다. 조회 
   "evidence_event_ids": ["event-001"],
   "review": {"decision": "keep", "reason_code": "EVIDENCE_BOUND", "reason_summary": "고정 검사 통과의 근거와 범위를 확인"},
   "status": "ACTIVE_CANDIDATE",
+  "recall_approval": null,
   "independent_verified_reuses": 0,
   "failed_reuses": 0,
   "execution_authority": false
@@ -193,15 +197,17 @@ claim_key는 승인된 고정 합성 분류다. 사람이 읽을 수 있는 clai
 | record_event(db, source_ref, event_type, scope) | 원래 기록 확인 후 이벤트 ID, 멱등; 제어기 트랜잭션 안에서만 |
 | propose_candidate(journal_refs, claim_key, applicability) | Candidate; 실행 권한 없는 한정된 합성 제안 |
 | review_candidate(db, candidate, current_scope) | ReviewDecision(keep/defer/drop, 사유 코드, 한 줄 이유) |
-| recall(db, task_scope, budget_bytes, limit) | RecallPack(선택된 항목의 버전·범위·근거·생략 수). stale/conflict/미승인 조언 제외 |
+| recall(db, task_scope, budget_bytes, limit) | RecallPack(선택된 항목의 버전·범위·근거·생략 수). stale/conflict/미승인/철회/만료 조언 제외 |
 | record_reuse(db, memory_id, version, job_id, attempt_seq) | 실제 ContextPacker에 전달된 기억과 시도 연결, 같은 연결 중복 금지 |
 | evaluate_reuse(db, reuse_ref, check_seq, observed_scope) | 검수 증거에 맞는 성공/실패/미판정 이벤트; 기억이 결과 원인이라고 주장하지 않음 |
 | review_freshness(db, current_scope, now, event_count) | 필요한 경우 NEEDS_RECHECK 전환; 시간이 불명확하면 보수적으로 제외 |
-| set_review_decision(db, id, expected_version, decision, reason) | 사용자 심사 결정; 버전 불일치·금지 권한 요청 거부 |
+| set_review_decision(db, id, expected_version, scope_digest, decision, reason) | 버전·범위에 묶인 사용자 심사/승인/철회 결정; 불일치·금지 권한 요청 거부 |
 | export_memory(state, task_scope) | 읽기 전용 JSON/Markdown 보고서. 원문/비밀/로컬 절대 경로 전송하지 않음 |
 
-회수 규칙: 적용 범위 일치 → 증거 유효성 → 상태 → 사용자 승인된 선택 → 현재 카드 관련
-태그 및 신뢰 순서. 동일 순위에서는 안정적인 ID 순서. 기본 최대 3항목·2,048 UTF-8
+회수 규칙: 적용 범위 일치 → 증거 유효성 → 상태 → 같은 memory_id/version/scope_digest에
+묶인 유효한 사용자 승인 → 현재 카드 관련 태그 및 신뢰 순서. 미승인, 철회, 만료,
+이전 버전 또는 범위 불일치는 모두 회수 대상에서 제외하고 사유를 남긴다. 새 버전은
+이전 승인 내역을 상속하지 않는다. 빈 결과가 기본이며 승인 없는 자동 회수는 없다. 동일 순위에서는 안정적인 ID 순서. 기본 최대 3항목·2,048 UTF-8
 직렬화 바이트를 제안하되, 기존 8,000B/누적 예산 중 작은 값에 맞춘다. 응답이 내용
 자체로 별도 명령을 의미하지 않도록 명시한다. 지금 사용 중인 의미적 임베딩 서버나
 실제 모델 API를 추가하지 않는다. 제목/태그 및 범위 해시 비교로만 합성 데모를 평가한다.
@@ -230,13 +236,14 @@ memory-list/memory-inspect/export와 명시적 memory-review만 최소 추가한
 | 증거 위조·누락 | 테스트 통과 주장만으로 keep/숙성 불가, 해시 불일치 거부 |
 | 재사용 가치 | 일회성 기록 drop, 미확정 조건 defer, 정확 중복 제거 |
 | 충돌 | 상충 조언 defer, 자동 덮어쓰기 및 조용한 승격 금지 |
+| 승인 버전 | 미승인/철회/만료/다른 버전·범위 제외, 새 버전은 이전 승인 미상속 |
 | 숙성 | 서로 다른 작업의 실제 사용+독립 검수만 중복 없이 집계 |
 | 실패와 만료 | 사용 후 실패 즉시 재확인, 경과 시간/관련 해시 변경으로 stale 회수 차단 |
 | 관련 범위 | 같은 정책·조건에만 회수, 무관한 파일 변경은 불필요한 폐기 안 함 |
 | 출력 예산 | UTF-8 바이트 정확 계산, 2KB recall 상한 및 생략 수 |
 | 권한 경계 | 기억 내용이 승인·허용 범위·검수·시도 상한을 변경하지 못함 |
 | 읽기 전용 보고서 | DB 또는 WAL을 생성하지 않고 공유 락 및 현재 상태 안전 검사 |
-| 호환성 및 원자성 | 기존 126개 테스트 유지, SQLite 단일 작성자, ResourceWarning 0건 |
+| 호환성 및 원자성 | 기존 전체 테스트 유지(초안 작성 당시 126개), SQLite 단일 작성자, ResourceWarning 0건 |
 
 ## 7. 연구 효과를 판단하는 방법
 
