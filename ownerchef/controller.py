@@ -9,7 +9,7 @@ from pathlib import Path
 import time
 import uuid
 
-from . import chef, orchestration, verifier, worker, workspace
+from . import chef, orchestration, quality, verifier, worker, workspace
 from .contracts import BASE, Budget, Rejected, canonical, digest, identifier
 
 from .approval_gate import APPROVAL_TTL, action_binding, authorize_action, notify_lease
@@ -21,11 +21,13 @@ from .search_ledger import SearchLedger
 BATCH_SIZE = 2
 
 class Controller:
-    def __init__(self, db, root, progress=None, *, run_worker=None, context_demo=False, channel_available=True, action_policy=None):
+    def __init__(self, db, root, progress=None, *, run_worker=None, context_demo=False, channel_available=True, action_policy=None,
+                 interrupt_requested=None):
         self.context_demo = context_demo
         self.search_ledger = SearchLedger()
         self.channel_available = channel_available
         self.action_policy = action_policy
+        self.interrupt_requested = interrupt_requested or (lambda: False)
         self.run_worker = run_worker or worker.run
         self.db, self.root = db, root
         self.progress = progress or (lambda kind, payload: None)
@@ -116,6 +118,7 @@ class Controller:
         wakes = self.db.execute("SELECT calls FROM planner_wakes WHERE job=?", (id,)).fetchone()
         return {"id":id,"status":row["status"],"reason":row["reason"],"snapshot_hash":h,
                 "planner_wakes":wakes[0] if wakes else 0,
+                "quality":quality.report(self.db, row),
                 "resume_block":bookmark, "resume_block_bytes":block_bytes(bookmark),
                 "result":str(self.artifact(id,h)) if h else None,
                 "total_tokens":sum(a.get("tokens",0) for a in attempt_log),
@@ -305,24 +308,41 @@ class Controller:
             record = self._approval(id, approval_id)
         return self._approval_summary(record) | {"arguments":args}
 
-    def resume(self, id, *, one_batch=False, approval_id=None):
+    def _pause_if_requested(self, id):
+        # Only the controller writes state, at a committed batch boundary.
+        if not self.interrupt_requested():
+            return False
+        with self.db:
+            self.state(id, "PAUSED", "OPERATOR_PAUSED")
+        return True
+
+    def resume(self, id, *, one_batch=False, approval_id=None, prefer=None):
         row = self.job(id)
         if approval_id is not None:
             self._approval(id, approval_id, usable=True)
-            if row["status"] not in {"QUEUED", "RUNNING", "WAITING_APPROVAL"}:
+            if row["status"] not in {"QUEUED", "RUNNING", "WAITING_APPROVAL", "PAUSED"}:
                 raise ValueError("job is not eligible for this approval")
-        if row["status"] not in {"QUEUED", "RUNNING", "WAITING_APPROVAL"}:
+        if row["status"] not in {"QUEUED", "RUNNING", "WAITING_APPROVAL", "PAUSED"}:
             return self.status(id)
         if any(a["receipt"] is None for a in self.attempt_rows(id)):
             with self.db:
                 self.state(id,"BLOCKED","unfinished execution intent; no automatic replay")
             return self.status(id)
         cards = json.loads(row["spec"])["cards"]
+        if prefer is not None:
+            identifier(prefer)
+            if approval_id is not None:
+                raise ValueError("preference and exact approval must be separate")
+            eligible = chef.ready_cards(cards, set(json.loads(row["done"])))
+            if not any(c["id"] == prefer and not c.get("requires_approval") for c in eligible):
+                raise ValueError("preferred card must be pending, dependency-ready and not approval-gated")
         self.progress("plan", (cards, json.loads(row["done"])))
         while True:
             row = self.job(id)
             done = set(json.loads(row["done"]))
             tree = json.loads(row["tree"])
+            if self._pause_if_requested(id):
+                return self.status(id)
             ready, _ = orchestration.wake(self.db, row, cards, chef.ready_cards)
             if len(done) == len(cards):
                 h = digest(tree)
@@ -355,6 +375,9 @@ class Controller:
                         else:
                             self.state(id,"BLOCKED","NO_CHANNEL")
                     return self.status(id)
+            if prefer is not None:
+                ready = sorted(ready, key=lambda c: c["id"] != prefer)
+                prefer = None
             ready = ready[:BATCH_SIZE]
             if not ready:
                 with self.db:
@@ -363,6 +386,8 @@ class Controller:
             if not self.batch(row, ready, tree, done, approval_id=approval_id):
                 return self.status(id)
             approval_id = None
+            if self._pause_if_requested(id):
+                return self.status(id)
             if one_batch and len(done) < len(cards):
                 return self.status(id)
 

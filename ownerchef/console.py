@@ -12,6 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .visual import cauldron, ui
+from .steering import natural_intent
 
 SPLASH_GIF = Path(__file__).resolve().parent / "assets" / "cauldron.gif"
 MAX_SPLASH_BYTES = 128 * 1024
@@ -21,7 +22,7 @@ COMMANDS = {
     "/start": (" <경로>", "작업 카드 JSON 열기", 1, 1),
     "/status": (" [작업 ID]", "작업 현황", 0, 1),
     "/inspect": (" [작업 ID]", "변경 파일과 검수 기록", 0, 1),
-    "/resume": (" <작업 ID>", "중단된 작업 재개", 1, 1),
+    "/resume": (" <작업 ID> [우선 카드]", "중단된 작업 재개", 1, 2),
     "/verify": (" <작업 ID>", "고정 버전 검수", 1, 1),
     "/handoff": (" <작업 ID>", "읽기 전용 인계 JSON", 1, 1),
     "/context": (" <검색어>", "최근 작업의 컨텍스트 조각 조회", 1, 1),
@@ -36,6 +37,15 @@ def cell_width(text):
 
 class ConsoleBoard(ui.Board):
     show_evidence = True
+
+    def __init__(self):
+        super().__init__()
+        self.deferred_commands = []
+        self.pending_steering = None
+        self.paused_job = None
+
+    def receive_steering(self, line):
+        self.pending_steering = line[:512]
     card_states = None
     splash_size = None
     large_splash = False
@@ -125,6 +135,16 @@ class ConsoleBoard(ui.Board):
 
     def read_command(self, first):
         prompt = "  blusil ❯ "
+        if self.pending_steering is not None:
+            text, self.pending_steering = self.pending_steering, None
+            intent = natural_intent(text)
+            if intent and intent[0] == "resume" and self.paused_job is not None:
+                return text
+            if intent is None and text != "/pause":
+                self.line("  요청을 확인했어요: " + ui.visible(text))
+                self.line("  모의 모드에서 알 수 없는 변경은 실행하지 않아요. 계속해줘 / 요약 먼저 해줘 등으로 재개할 수 있어요.")
+        if self.deferred_commands:
+            return self.deferred_commands.pop(0)
         if not first or self.splash_size is None:
             return ui.get(prompt)
         # Watch for the first keystroke without consuming it. Keep readline's
@@ -209,6 +229,8 @@ class ConsoleBoard(ui.Board):
     def render(self, result):
         self.card_states = None
         super().render(result)
+        if isinstance(result, dict):
+            self.paused_job = result["id"] if result["status"] == "PAUSED" else None
         if isinstance(result, dict) and "changed_files" in result:
             if result["changed_files"] and result["status"] in {"VERIFIED", "READY_TO_VERIFY"}:
                 self.line("  변경: " + ", ".join(map(ui.visible, result["changed_files"])))
@@ -276,6 +298,17 @@ def main(state):
         first = False
         if not raw:
             continue
+        intent = natural_intent(raw)
+        if intent is not None:
+            kind, prefer = intent
+            if kind == "pause":
+                board.line("  실행 중인 작업이 없어요. 현재 상태를 유지합니다.")
+                continue
+            if board.paused_job is None:
+                board.line("  아직 선택된 일시 중지 작업이 없어요.")
+                continue
+            ui.action(state, board, "resume", board.paused_job, prefer=prefer)
+            continue
         raw = {"demo": "/demo", "status": "/status", "help": "/help"}.get(raw, raw)
         try:
             command, *args = shlex.split(raw)
@@ -296,5 +329,7 @@ def main(state):
                 board.line(f"  {name}{usage:<10}  {desc}")
         elif command == "/demo":
             demo(state, board)
+        elif command == "/resume" and len(args) == 2:
+            ui.action(state, board, "resume", args[0], prefer=args[1])
         else:
             ui.action(state, board, command[1:], args[0] if args else None)

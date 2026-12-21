@@ -4,7 +4,7 @@ import json
 MAX_RESUME_BYTES = 2048
 
 _HINTS = {
-    "QUEUED": "resume", "RUNNING": "resume", "BLOCKED": "inspect",
+    "QUEUED": "resume", "RUNNING": "resume", "PAUSED": "resume", "BLOCKED": "inspect",
     "REJECTED": "inspect", "FAILED": "inspect", "WAITING_APPROVAL": "approval-request",
     "PROVIDER_UNAVAILABLE": "resume", "READY_TO_VERIFY": "verify", "VERIFIED": "status",
 }

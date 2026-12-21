@@ -76,7 +76,7 @@ def export(path, job_id):
                         next_step = "compare_snapshot_before_reusing_evidence"
         elif unresolved_intent:
             status, next_step = "BLOCKED", "review_unfinished_attempt"
-        elif status in {"QUEUED", "RUNNING"}:
+        elif status in {"QUEUED", "RUNNING", "PAUSED"}:
             next_step = "review_pending_cards"
         return {"format": "blusil-handoff/v1", "scope": "synthetic_only",
                 "job_id": job_id, "contract_sha256": row["spec_hash"],

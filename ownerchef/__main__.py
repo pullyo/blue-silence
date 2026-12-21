@@ -7,6 +7,7 @@ from . import checkpoint, console, handoff
 from .visual import ui
 from .controller import Controller
 from .store import connect, locked, state_root
+from .steering import TerminalPause
 
 def main(*, default_state=".owner-chef-state"):
     parser = argparse.ArgumentParser(prog="blusil", description="Blue Silence: synthetic-only task harness")
@@ -14,6 +15,7 @@ def main(*, default_state=".owner-chef-state"):
     sub = parser.add_subparsers(dest="command")
     start = sub.add_parser("start")
     start.add_argument("spec")
+    start.add_argument("--interactive", action="store_true", help="Enter pauses at a safe batch boundary")
     start.add_argument("--one-batch", action="store_true", help="pause after one synthetic batch")
     start.add_argument("--context-demo", action="store_true", help="archive a generated synthetic diagnostic output")
     start.add_argument("--no-channel", action="store_true", help="simulate unavailable local approval channel")
@@ -24,6 +26,8 @@ def main(*, default_state=".owner-chef-state"):
     search.add_argument("--limit", type=int, default=5)
     resume = sub.add_parser("resume")
     resume.add_argument("id")
+    resume.add_argument("--interactive", action="store_true", help="Enter pauses at a safe batch boundary")
+    resume.add_argument("--prefer", help="prioritize an existing dependency-ready ungated card")
     resume.add_argument("--approval", help="consume one exact approved call")
     resume.add_argument("--no-channel", action="store_true", help="simulate unavailable local approval channel")
     sub.add_parser("verify").add_argument("id")
@@ -84,12 +88,18 @@ def main(*, default_state=".owner-chef-state"):
             else:
                 root = state_root(args.state, create=args.command != "checkpoint")
                 with locked(root), connect(root) as db:
-                    ctl = Controller(db,root,context_demo=getattr(args, "context_demo", False),
+                    interrupt = None
+                    if getattr(args, "interactive", False):
+                        interrupt = TerminalPause(sys.stdin)
+                        if not interrupt.enabled:
+                            raise ValueError("interactive pause requires a canonical terminal")
+                        print("Enter or /pause: pause at next safe batch boundary; input is not executed.", file=sys.stderr, flush=True)
+                    ctl = Controller(db,root,interrupt_requested=interrupt,context_demo=getattr(args, "context_demo", False),
                                      channel_available=not getattr(args, "no_channel", False))
                     if args.command == "start":
                         value = ctl.start(args.spec, one_batch=args.one_batch)
                     elif args.command == "resume":
-                        value = ctl.resume(args.id, approval_id=args.approval)
+                        value = ctl.resume(args.id, approval_id=args.approval, prefer=args.prefer)
                     elif args.command == "approval-request":
                         value = ctl.approval_request(args.id, args.card)
                     elif args.command == "approve":
