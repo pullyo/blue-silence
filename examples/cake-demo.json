@@ -1,0 +1,13 @@
+{
+  "id": "cake-demo",
+  "goal": "Inspect one existing synthetic source before preparing the mock change.",
+  "requires": [],
+  "ensures": ["ready"],
+  "allow_files": ["storage.txt"],
+  "forbid_files": ["tests/contract.txt"],
+  "max_tokens": 8000,
+  "max_attempts": 2,
+  "max_seconds": 30,
+  "verify_cmd": "fixture-ready",
+  "cake_context": true
+}

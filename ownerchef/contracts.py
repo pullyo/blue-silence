@@ -68,9 +68,11 @@ def validate(raw):
         raise ValueError("expected 1 to 8 cards")
     result = []
     for c in cards:
-        if not isinstance(c, dict) or not FIELDS <= set(c) <= FIELDS | {"fixture", "target", "requires_approval"}:
+        if not isinstance(c, dict) or not FIELDS <= set(c) <= FIELDS | {"fixture", "target", "requires_approval", "cake_context"}:
             raise ValueError("unexpected or missing card fields")
         c = dict(c)
+        if "cake_context" in c and type(c["cake_context"]) is not bool:
+            raise ValueError("cake_context must be a boolean")
         if "requires_approval" in c and type(c["requires_approval"]) is not bool:
             raise ValueError("requires_approval must be a boolean")
         identifier(c["id"])

@@ -1,7 +1,7 @@
 """Cake phase 1: metadata and bounded source views of fixed synthetic trees only.
 
-No filesystem access, execution, model calls, SQLite writes or runtime integration.
-An index is a hint, not an authority. The controller must later own scope persistence.
+No filesystem access, execution, model calls or SQLite writes.
+Optional integration uses fixed synthetic card scope; an index is not authority.
 """
 from dataclasses import dataclass
 import hashlib
@@ -262,3 +262,22 @@ class Exploration:
                 "snapshot_sha256":self.index.snapshot_sha256,
                 "queries":self.queries,"excerpts":self.excerpts,"used_bytes":self.used_bytes,
                 "execution_authority":False,"os_sandbox_verified":False}
+
+
+def card_scope(tree, card, job_id):
+    """Controller-produced, deterministic scope; pinned by the existing intent hash."""
+    identifier(job_id)
+    identifier(card["id"])
+    index = build_map(tree, card["allow_files"])
+    return {"version": VERSION, "job_id": job_id, "card_id": card["id"],
+            "snapshot_sha256": index.snapshot_sha256,
+            "permitted_paths": list(index.permitted_paths)}
+
+
+def context_evidence(tree, card):
+    """Expected fixed-fixture metadata only; never an execution or verification receipt."""
+    index = build_map(tree, card["allow_files"])
+    path = card["allow_files"][0]
+    return {"version": VERSION, "snapshot_sha256": index.snapshot_sha256,
+            "path": path, "source_ref": index.source_ref(path), "expected_queries": 2,
+            "execution_authority": False}
