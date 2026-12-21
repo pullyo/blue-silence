@@ -3,6 +3,7 @@ import os
 import pty
 import subprocess
 import sys
+import time
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,6 +12,18 @@ from ownerchef.controller import Controller
 from ownerchef.store import connect, locked, state_root
 from ownerchef import checkpoint
 from test_cli import ROOT, card
+
+
+def bounded_line(source, timeout=2):
+    from ownerchef.steering import NO_INPUT
+
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        line = source.read_line(block=False)
+        if line is not NO_INPUT:
+            return line
+        time.sleep(.01)
+    raise AssertionError("timed out waiting for terminal input")
 
 
 class SteeringTests(unittest.TestCase):
@@ -71,6 +84,99 @@ class SteeringTests(unittest.TestCase):
                 db.execute("INSERT INTO attempts(job,card,n,key,intent) VALUES(?,?,?,?,?)",
                            ("settings", "storage", 1, "unfinished", "{}"))
             self.assertEqual(ctl.resume("settings")["status"], "BLOCKED")
+
+    def test_one_canonical_reader_preserves_fifo_across_pause_and_prompt(self):
+        from ownerchef.steering import TerminalInput, TerminalPause
+        import io
+        master, slave = pty.openpty()
+        try:
+            with io.FileIO(slave, closefd=False) as stream:
+                source = TerminalInput(stream)
+                queued = []
+                os.write(master, "/demo\n/inspect\n잠깐 멈춰줘\n계속해줘\n/exit\n".encode())
+                self.assertEqual(bounded_line(source), "/demo")
+                pause = TerminalPause(stream, reader=source, defer=queued.append,
+                                      on_line=queued.append)
+                self.assertTrue(pause())
+                self.assertEqual(queued, ["/inspect", "잠깐 멈춰줘"])
+                self.assertEqual(bounded_line(source), "계속해줘")
+                self.assertEqual(bounded_line(source), "/exit")
+        finally:
+            os.close(slave)
+            os.close(master)
+
+    def test_queued_normal_lines_do_not_delay_pause_past_first_batch(self):
+        from ownerchef.steering import TerminalInput, TerminalPause
+        import io
+
+        master, slave = pty.openpty()
+        try:
+            with io.FileIO(slave, closefd=False) as stream:
+                source = TerminalInput(stream)
+                deferred, steering = [], []
+                pause = TerminalPause(stream, reader=source, defer=deferred.append,
+                                      on_line=steering.append)
+                injected = False
+
+                def event(kind, payload):
+                    nonlocal injected
+                    if kind == "batch" and not injected:
+                        injected = True
+                        os.write(master, b"/status\n/inspect\n/help\n/pause\n")
+
+                with locked(self.root), connect(self.root) as db:
+                    ctl = Controller(db, self.root, progress=event, interrupt_requested=pause)
+                    out = ctl.start(self.spec)
+                    self.assertEqual(out["status"], "PAUSED")
+                    self.assertEqual(out["attempts"], 2)
+                    self.assertEqual(checkpoint.publish(ctl, "settings")["remaining_cards"], ["summary"])
+                    self.assertTrue(all(a["receipt"] is not None for a in ctl.attempt_rows("settings")))
+                self.assertEqual(deferred, ["/status", "/inspect", "/help"])
+                self.assertEqual(steering, ["/pause"])
+        finally:
+            os.close(slave)
+            os.close(master)
+
+    def test_boundary_poll_is_bounded_and_pauses_on_unprocessed_input(self):
+        from ownerchef.steering import TerminalPause
+
+        class BusyReader:
+            enabled = True
+            reads = 0
+
+            def read_line(self, *, block):
+                assert block is False
+                self.reads += 1
+                return "/status"
+
+        reader = BusyReader()
+        deferred = []
+        pause = TerminalPause(None, reader=reader, defer=deferred.append)
+        self.assertTrue(pause())
+        self.assertGreater(reader.reads, 1)
+        self.assertLessEqual(reader.reads, 32)
+        self.assertEqual(deferred, ["/status"] * reader.reads)
+
+    def test_incomplete_terminal_input_is_not_treated_as_a_command(self):
+        from unittest.mock import patch
+        from ownerchef.steering import INCOMPLETE_INPUT, TerminalInput, TerminalPause
+        import io
+
+        master, slave = pty.openpty()
+        try:
+            with io.FileIO(slave, closefd=False) as stream:
+                source = TerminalInput(stream)
+                deferred = []
+                pause = TerminalPause(stream, reader=source, defer=deferred.append)
+                with patch("ownerchef.steering.select.select", return_value=([slave], [], [])), \
+                        patch("ownerchef.steering.os.read", side_effect=[b"/sta", b"tus\n/help\n"]):
+                    self.assertTrue(pause())
+                    self.assertEqual(deferred, [])
+                    self.assertIs(source.read_line(block=False), INCOMPLETE_INPUT)
+                    self.assertEqual(source.read_line(block=False), "/help")
+        finally:
+            os.close(slave)
+            os.close(master)
 
     def test_cli_accepts_real_terminal_input_without_executing_it(self):
         master, slave = pty.openpty()

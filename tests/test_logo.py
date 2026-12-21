@@ -16,7 +16,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-def start_pty(columns=100, reduced=False, rows=30, commands=b"/exit\n", wait_after_prompt=0, term_program="Apple_Terminal", multiplexer=False, banner="cauldron"):
+def start_pty(columns=100, reduced=False, rows=30, commands=b"/exit\n", wait_after_prompt=0, term_program="Apple_Terminal", multiplexer=False, banner="cauldron", wait_for_frames=0):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
     env = os.environ | {"TERM":"xterm-256color","COLUMNS":str(columns),"LINES":str(rows)}
@@ -40,7 +40,8 @@ def start_pty(columns=100, reduced=False, rows=30, commands=b"/exit\n", wait_aft
     try:
         until = time.monotonic() + 8
         while time.monotonic() < until:
-            if prompt_at is not None and not sent and time.monotonic() >= prompt_at + wait_after_prompt:
+            if (prompt_at is not None and not sent and time.monotonic() >= prompt_at + wait_after_prompt
+                    and raw.count(b"\x1b[21A") >= wait_for_frames):
                 os.write(master, commands)
                 sent = True
             if not select.select([master],[],[],.05)[0]:
@@ -54,8 +55,12 @@ def start_pty(columns=100, reduced=False, rows=30, commands=b"/exit\n", wait_aft
             raw += data
             if prompt_at is None and "blusil ❯".encode() in raw:
                 prompt_at = time.monotonic()
-        if child.wait(timeout=2) != 0 or not sent:
-            raise AssertionError(raw)
+        try:
+            code = child.wait(timeout=2)
+        except subprocess.TimeoutExpired as exc:
+            raise AssertionError(f"PTY child timed out (commands sent={sent}): {raw[-6000:]!r}") from exc
+        if code != 0 or not sent:
+            raise AssertionError(f"PTY child exited {code} (commands sent={sent}): {raw[-6000:]!r}")
         return raw
     finally:
         if child.poll() is None:
@@ -66,7 +71,7 @@ def start_pty(columns=100, reduced=False, rows=30, commands=b"/exit\n", wait_aft
 
 class LogoTests(unittest.TestCase):
     def test_animation_draws_then_returns_to_input(self):
-        output = start_pty(wait_after_prompt=1.3).decode()
+        output = start_pty(wait_for_frames=12).decode()
         before, after = output.split("blusil ❯", 1)
         self.assertIn("BLUE SILENCE", before)
         self.assertIn("작업 분배 · 병렬 실행 · 독립 검수", output)

@@ -1,5 +1,6 @@
 """Original interactive presentation; execution remains in the existing controller."""
 import base64
+from collections import deque
 import json
 import os
 import select
@@ -12,7 +13,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .visual import cauldron, ui
-from .steering import natural_intent
+from .steering import INCOMPLETE_INPUT, TerminalInput, natural_intent
 
 SPLASH_GIF = Path(__file__).resolve().parent / "assets" / "cauldron.gif"
 MAX_SPLASH_BYTES = 128 * 1024
@@ -40,12 +41,16 @@ class ConsoleBoard(ui.Board):
 
     def __init__(self):
         super().__init__()
-        self.deferred_commands = []
-        self.pending_steering = None
+        self.terminal_input = TerminalInput(sys.stdin)
+        self.use_terminal_input = self.terminal_input.enabled
+        self.deferred_inputs = deque()
         self.paused_job = None
 
     def receive_steering(self, line):
-        self.pending_steering = line[:512]
+        self.deferred_inputs.append(("steering", line[:512] if len(line) <= 512 else "<input too long>"))
+
+    def defer_command(self, line):
+        self.deferred_inputs.append(("command", line))
     card_states = None
     splash_size = None
     large_splash = False
@@ -133,22 +138,33 @@ class ConsoleBoard(ui.Board):
         if "OWNER_CHEF_NO_MOTION" not in os.environ and sys.stdin.isatty():
             self.splash_size = width, height
 
+    def _read_prompt(self, prompt):
+        if not self.use_terminal_input:
+            return ui.get(prompt)
+        sys.stdout.write(prompt)
+        sys.stdout.flush()
+        line = self.terminal_input.read_line()
+        if line is INCOMPLETE_INPUT:
+            self.line("  입력이 불완전해 명령을 실행하지 않았습니다. 줄바꿈 후 다시 입력해 주세요.")
+            return None if not self.terminal_input.enabled else "<incomplete input>"
+        return line
+
     def read_command(self, first):
         prompt = "  blusil ❯ "
-        if self.pending_steering is not None:
-            text, self.pending_steering = self.pending_steering, None
+        while self.deferred_inputs:
+            kind, text = self.deferred_inputs.popleft()
+            if kind == "command":
+                return text
             intent = natural_intent(text)
             if intent and intent[0] == "resume" and self.paused_job is not None:
                 return text
             if intent is None and text != "/pause":
                 self.line("  요청을 확인했어요: " + ui.visible(text))
                 self.line("  모의 모드에서 알 수 없는 변경은 실행하지 않아요. 계속해줘 / 요약 먼저 해줘 등으로 재개할 수 있어요.")
-        if self.deferred_commands:
-            return self.deferred_commands.pop(0)
-        if not first or self.splash_size is None:
-            return ui.get(prompt)
-        # Watch for the first keystroke without consuming it. Keep readline's
-        # editing and shell history behavior intact once the user starts typing.
+        if not first or self.splash_size is None or not self.use_terminal_input:
+            return self._read_prompt(prompt)
+        # Watch for the first keystroke without consuming it, then restore
+        # canonical editing before the single shared reader accepts the line.
         try:
             import termios
             import tty
@@ -156,7 +172,7 @@ class ConsoleBoard(ui.Board):
             original = termios.tcgetattr(fd)
             tty.setcbreak(fd, termios.TCSANOW)
         except (ImportError, OSError, ValueError):
-            return ui.get(prompt)
+            return self._read_prompt(prompt)
         sys.stdout.write(prompt)
         sys.stdout.flush()
         try:
@@ -173,7 +189,7 @@ class ConsoleBoard(ui.Board):
             termios.tcsetattr(fd, termios.TCSANOW, original)
             sys.stdout.write("\r\x1b[2K")
             sys.stdout.flush()
-        return ui.get(prompt)
+        return self._read_prompt(prompt)
 
     def board_row(self):
         entries = []
@@ -279,11 +295,6 @@ def demo(state, board):
         ui.action(state, board, "start", spec)
 
 def main(state):
-    if sys.stdin.isatty() and sys.stdout.isatty():
-        try:
-            import readline  # optional stdlib line editing; no history file
-        except ImportError:
-            pass
     board = ConsoleBoard()
     board.welcome()
     first = True
