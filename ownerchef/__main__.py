@@ -30,7 +30,10 @@ def main(*, default_state=".owner-chef-state"):
     resume.add_argument("--prefer", help="prioritize an existing dependency-ready ungated card")
     resume.add_argument("--approval", help="consume one exact approved call")
     resume.add_argument("--no-channel", action="store_true", help="simulate unavailable local approval channel")
-    sub.add_parser("verify").add_argument("id")
+    verify = sub.add_parser("verify")
+    verify.add_argument("id")
+    verify.add_argument("--repair-loop", action="store_true",
+                        help="independently verify again after one selective synthetic repair")
     request = sub.add_parser("approval-request", help="preview an exact synthetic call")
     request.add_argument("id")
     request.add_argument("card")
@@ -100,6 +103,8 @@ def main(*, default_state=".owner-chef-state"):
                         value = ctl.start(args.spec, one_batch=args.one_batch)
                     elif args.command == "resume":
                         value = ctl.resume(args.id, approval_id=args.approval, prefer=args.prefer)
+                    elif args.command == "verify":
+                        value = ctl.verify(args.id, repair_loop=args.repair_loop)
                     elif args.command == "approval-request":
                         value = ctl.approval_request(args.id, args.card)
                     elif args.command == "approve":

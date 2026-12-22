@@ -671,7 +671,15 @@ class Controller:
         for attempt in attempts:
             workspace.remove_receipted_worktree(root, attempt["seq"])
 
-    def verify(self, id):
+    def verify(self, id, *, repair_loop=False):
+        current = self._verify_once(id)
+        if repair_loop and current["status"] == "READY_TO_VERIFY":
+            # Only a successful repair leaves a new snapshot awaiting verification.
+            # Approval, pause and budget boundaries return without another call.
+            return self._verify_once(id)
+        return current
+
+    def _verify_once(self, id):
         current = self.status(id)
         if current["status"] != "READY_TO_VERIFY":
             return current
@@ -679,12 +687,16 @@ class Controller:
         spec = json.loads(row["spec"])
         cards = spec["cards"]
         try:
+            if digest(spec) != row["spec_hash"] or spec["id"] != id:
+                raise Rejected("verification contract does not match the job")
             verifier.validate_action_bindings(self.db, id, spec)
             self.progress("verify", id)
             tree = self.frozen(row)
             receipt = verifier.run(tree, row["snapshot_hash"], cards, cwd=self.artifact(id,row["snapshot_hash"]))
             self.frozen(row)
             verifier.validate_receipt(receipt, tree, row["snapshot_hash"])
+            if receipt["failed_paths"] != verifier.verify(tree, row["snapshot_hash"], cards)["failed_paths"]:
+                raise Rejected("verification receipt does not match fixture checks")
         except (ValueError, OSError) as exc:
             with self.db:
                 self.state(id,"BLOCKED",str(exc),clear=True)
@@ -710,13 +722,15 @@ class Controller:
                 self.db.execute("UPDATE jobs SET verification=?,status='VERIFIED',reason=NULL WHERE id=?",
                                 (canonical(receipt),id))
             elif row["repairs"] == 0:
-                invalid = {c["id"] for c in cards if set(c["allow_files"]) & set(receipt["failed_paths"])}
-                while (new := {c["id"] for c in cards if set(c["requires"]) & invalid} - invalid):
-                    invalid |= new
-                done = set(json.loads(row["done"])) - invalid
-                self.db.execute("UPDATE jobs SET done=?,status='QUEUED',repairs=1,snapshot_hash=NULL,"
-                                "verification=NULL WHERE id=?", (canonical(sorted(done)),id))
-                retry = True
+                try:
+                    invalid = verifier.repair_scope(cards, receipt["failed_paths"])
+                except ValueError as exc:
+                    self.state(id, "BLOCKED", str(exc), clear=True)
+                else:
+                    done = set(json.loads(row["done"])) - invalid
+                    self.db.execute("UPDATE jobs SET done=?,status='QUEUED',repairs=1,snapshot_hash=NULL,"
+                                    "verification=NULL WHERE id=?", (canonical(sorted(done)),id))
+                    retry = True
             else:
                 self.state(id,"FAILED","verification failed after one repair",clear=True)
         if retry:
