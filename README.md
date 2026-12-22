@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/blue-silence-art.png" alt="Blue Silence (blusil) artwork" width="420" />
+<img src="docs/blue-silence-art.png" alt="Blue Silence (blusil) artwork" width="280" />
 
 # Blue Silence (blusil)
 
