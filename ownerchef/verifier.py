@@ -43,6 +43,25 @@ def validate_receipt(report, tree, expected_hash):
             or bool(report["exit_code"]) != bool(report["failed_paths"])):
         raise ValueError("verification receipt is incomplete or does not match snapshot")
 
+def repair_scope(cards, failed_paths):
+    """Select only uniquely attributable fixture writers and their dependents."""
+    owners = {}
+    for card in cards:
+        for path in card["allow_files"]:
+            owners.setdefault(path, set()).add(card["id"])
+    if not failed_paths or any(len(owners.get(path, ())) != 1 for path in failed_paths):
+        raise ValueError("AMBIGUOUS_REPAIR_SCOPE")
+    invalid = set().union(*(owners[path] for path in failed_paths))
+    while (new := {c["id"] for c in cards if invalid.intersection(c["requires"])} - invalid):
+        invalid.update(new)
+    # A replay can write its entire allowlist, not just a failed path. Do not
+    # silently overwrite the result of another card, even a downstream card.
+    if any(len(owners[path]) != 1 for card in cards if card["id"] in invalid
+           for path in card["allow_files"]):
+        raise ValueError("AMBIGUOUS_REPAIR_SCOPE")
+    return invalid
+
+
 def validate_action_bindings(db, job_id, spec):
     """A gated card cannot be verified without the recorded, consumed exact call."""
     gated = {card["id"]: card for card in spec["cards"] if card.get("requires_approval")}

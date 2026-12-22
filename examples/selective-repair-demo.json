@@ -1,0 +1,62 @@
+{
+  "id": "selective-demo",
+  "cards": [
+    {
+      "ensures": [
+        "ready"
+      ],
+      "forbid_files": [
+        "tests/contract.txt"
+      ],
+      "max_tokens": 8000,
+      "max_attempts": 2,
+      "max_seconds": 30,
+      "verify_cmd": "fixture-ready",
+      "id": "storage",
+      "goal": "Prepare storage; inject one synthetic failure.",
+      "requires": [],
+      "allow_files": [
+        "storage.txt"
+      ],
+      "fixture": "repair"
+    },
+    {
+      "ensures": [
+        "ready"
+      ],
+      "forbid_files": [
+        "tests/contract.txt"
+      ],
+      "max_tokens": 8000,
+      "max_attempts": 2,
+      "max_seconds": 30,
+      "verify_cmd": "fixture-ready",
+      "id": "screen",
+      "goal": "Prepare the independent screen.",
+      "requires": [],
+      "allow_files": [
+        "screen.txt"
+      ]
+    },
+    {
+      "ensures": [
+        "ready"
+      ],
+      "forbid_files": [
+        "tests/contract.txt"
+      ],
+      "max_tokens": 8000,
+      "max_attempts": 2,
+      "max_seconds": 30,
+      "verify_cmd": "fixture-ready",
+      "id": "summary",
+      "goal": "Summarize after storage is ready.",
+      "requires": [
+        "storage"
+      ],
+      "allow_files": [
+        "summary.txt"
+      ]
+    }
+  ]
+}
