@@ -163,4 +163,4 @@ python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 
 ## 라이선스
 
-[PolyForm Noncommercial 1.0.0](LICENSE)에 따른 소스 공개형 소프트웨어입니다. 라이선스 조건에 따라 비상업적 사용·수정·재배포를 허용하며, 허용되는 경우를 제외한 상업적 이용에는 별도 권리자 허가가 필요합니다. 기존 [AGPL-3.0-only 버전](https://github.com/pullyo/kimjang/tree/4d41664148bb3ada9e02d81f5ec88261e4455d31)은 원래 라이선스로 이용할 수 있으며 이전에 부여된 권리를 소급 철회하지 않습니다.
+[PolyForm Noncommercial 1.0.0](LICENSE)에 따른 소스 공개형 소프트웨어입니다. 라이선스 조건에 따라 비상업적 사용·수정·재배포를 허용하며, 허용되는 경우를 제외한 상업적 이용에는 별도 권리자 허가가 필요합니다.
