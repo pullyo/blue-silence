@@ -113,7 +113,7 @@ class ReviewRegressions(unittest.TestCase):
         self.assertNotIn("\x1b", out)
         self.assertNotIn("\u202e", out)
         lines = out.splitlines()
-        opening = next(i for i,line in enumerate(lines) if line.endswith("{") and "blusil ❯" in line)
+        opening = next(i for i,line in enumerate(lines) if line.endswith("{") and "kimjang ❯" in line)
         closing = next(i for i in range(opening + 1, len(lines)) if lines[i] == "}")
         report = json.loads("\n".join(["{", *lines[opening + 1:closing + 1]]))
         self.assertEqual(report["job_id"], "a")

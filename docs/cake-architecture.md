@@ -275,8 +275,8 @@ Cake가 단순한 인덱스를 추가하는 데 그치지 않도록 먼저 실�
 모델 호출은 없다. 결과의 최소 Cake 관찰 메타데이터는 제어기가 대조하며,
 이것은 검수 영수증이나 실행 권한이 아니다. 기존 3회 팩 호출·예산을 유지한다.
 
-실행 예시: `./blusil --state "$state" start examples/cake-demo.json`,
-그 뒤 `./blusil --state "$state" verify cake-demo`.
+실행 예시: `./kimjang --state "$state" start examples/cake-demo.json`,
+그 뒤 `./kimjang --state "$state" verify cake-demo`.
 
 현재 통합은 실제 프로젝트나 모델이 경로를 선택하는 기능이 아니다. 통합 테스트
 `tests/test_cake_integration.py`는 기존 합성 스냅샷과 범위/영수증 규칙을 확인하기 위한
@@ -313,10 +313,10 @@ v0.2 보완으로 선택적 합성 경로의 `expected_queries`와
 모델 응답 전후 변경이 있으면 중단한다.
 
 ```sh
-./blusil project map /path/to/repo
-./blusil project search /path/to/repo 'DocumentController VERIFIED_STRUCTURE'
-./blusil project read /path/to/repo ownerchef/document_execution.py 59 70 --snapshot <snapshot_sha256>
-./blusil project explore /path/to/repo --request '검수 상태를 결정하는 코드와 테스트를 찾아줘'
+./kimjang project map /path/to/repo
+./kimjang project search /path/to/repo 'DocumentController VERIFIED_STRUCTURE'
+./kimjang project read /path/to/repo ownerchef/document_execution.py 59 70 --snapshot <snapshot_sha256>
+./kimjang project explore /path/to/repo --request '검수 상태를 결정하는 코드와 테스트를 찾아줘'
 ```
 
 콘솔에서는 `/project "<Git 프로젝트 루트>"`로 자연어 탐색을 요청한다.
@@ -335,13 +335,13 @@ v0.2 보완으로 선택적 합성 경로의 `expected_queries`와
 수정된 바이트, 전체 매니페스트 및 원본 스냅샷을 재검증한다.
 
 ```sh
-./blusil project edit-plan /path/to/repo --output-dir /path/to/existing-output --file calc.py --file label.py --request '수정 요청'
-./blusil project edit-run JOB --approval TOKEN
-./blusil project test-run JOB --approval TEST_TOKEN --trust-project-code
-./blusil project edit-status JOB
-./blusil project edit-pause JOB
-./blusil project edit-resume JOB
-./blusil project edit-cancel JOB
+./kimjang project edit-plan /path/to/repo --output-dir /path/to/existing-output --file calc.py --file label.py --request '수정 요청'
+./kimjang project edit-run JOB --approval TOKEN
+./kimjang project test-run JOB --approval TEST_TOKEN --trust-project-code
+./kimjang project edit-status JOB
+./kimjang project edit-pause JOB
+./kimjang project edit-resume JOB
+./kimjang project edit-cancel JOB
 ```
 
 테스트는 새 별도 1회성 승인과 명시적인 코드 신뢰를 요구하며, 고정된

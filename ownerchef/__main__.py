@@ -10,7 +10,7 @@ from .store import connect, locked, state_root
 from .steering import TerminalPause
 
 def main(*, default_state=".owner-chef-state"):
-    parser = argparse.ArgumentParser(prog="blusil", description="Blue Silence: synthetic task harness and explicit HWPX document editing")
+    parser = argparse.ArgumentParser(prog="kimjang", description="KIMJANG: synthetic task harness and explicit HWPX document editing")
     parser.add_argument("--state", default=default_state)
     sub = parser.add_subparsers(dest="command")
     start = sub.add_parser("start")
@@ -48,7 +48,7 @@ def main(*, default_state=".owner-chef-state"):
     receiver.add_argument("id")
     receiver.add_argument("report")
     sub.add_parser("ui", help="open the human-readable terminal board").add_argument("spec",nargs="?")
-    sub.add_parser("shell", help="open the interactive Blue Silence console")
+    sub.add_parser("shell", help="open the interactive KIMJANG console")
     sub.add_parser("split", help="open a split console with local video").add_argument("--video")
     full = sub.add_parser("video", help="play the local video alone in the whole terminal")
     full.add_argument("--video")

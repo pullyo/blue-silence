@@ -126,7 +126,7 @@ class LoadingMotion:
             phase = self.final
         planning = self.stage == "계획" and not self.final
         checking = self.verification == "검사 중" and not self.final
-        rows = [("  BLUE SILENCE   /   " + phase + ("   ·   실제 문서" if self.document_mode else "   ·   모의 작업"), "1;37", ""),
+        rows = [("  KIMJANG   /   " + phase + ("   ·   실제 문서" if self.document_mode else "   ·   모의 작업"), "1;37", ""),
                 ("  목표: " + self.goal if self.goal else "  작업 요청 확인", "2", "")]
         plan = ("계획 [작업 분해]" if planning else
                 "계획 [확인]" if not self.cards else "계획 [카드 준비]")
@@ -173,7 +173,7 @@ class LoadingMotion:
                 rows = route.synthetic_rows(self.graph_cards, self.cards, self.verification,
                                             self.final, self._size.columns, self.goal, self.tick, True)
                 if self.document_mode:
-                    rows = ["  blusil / REAL HWPX", "  TASK ROUTE", "  "+("◐","◓","◑","◒")[self.tick%4]+" Planning / waiting for actual cards"]
+                    rows = ["  kimjang / REAL HWPX", "  TASK ROUTE", "  "+("◐","◓","◑","◒")[self.tick%4]+" Planning / waiting for actual cards"]
             rows = tuple(rows + [""] * max(0, (route.AGENT_ROWS if self.agent_mode else route.ROUTE_ROWS)-len(rows)))
             pieces = ["\x1b7"]
             for i, line in enumerate(rows, 1):

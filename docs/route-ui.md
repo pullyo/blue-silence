@@ -1,6 +1,6 @@
 # BluSil task route
 
-The regular interactive console (`./blusil`) now uses a compact subway-style
+The regular interactive console (`./kimjang`) now uses a compact subway-style
 task route in terminals at least 120 columns by 26 rows. The old card
 presentation remains available for smaller terminals, and plain progress is
 used for pipes, NO_COLOR, or OWNER_CHEF_NO_MOTION. A resized live board releases
@@ -24,7 +24,7 @@ To see real activity:
 
 ```sh
 cd ~/Projects/blue-silence
-./blusil
+./kimjang
 ```
 
 Use `/document "source.hwpx" "output-folder"` and a natural-language edit,
