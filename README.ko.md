@@ -46,13 +46,20 @@ flowchart TB
     D --> C["Controller<br/>김장 반장 · 승인 및 배정"]
     C --> W["Workers / Tools<br/>김치 담그기 · 실행"]
     W --> V["Verifier<br/>간 보기 · 독립 검수"]
-    V -->|통과| R["완료"]
+    V -->|통과| R(["완료"])
     V -. "정보 부족" .-> H
     V -. "계획 수정" .-> D
     V -. "재작업 검토" .-> C
     V -. "검증된 경험" .-> K["Kimchi Master<br/>김치 장인 · 실험적 기억"]
     K -. "다음 작업 참고" .-> H
     S["Steering<br/>사용자 개입"] --> C
+
+    classDef control stroke:#58a6ff,stroke-width:2px,font-weight:bold;
+    classDef check stroke:#3fb950,stroke-width:2px,font-weight:bold;
+    classDef memory stroke:#8c959f,stroke-dasharray:5 3;
+    class C control;
+    class V,R check;
+    class K,S memory;
 ```
 
 ### 7개 책임 계층
