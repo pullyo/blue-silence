@@ -53,7 +53,8 @@ def main(*, default_state=".owner-chef-state"):
     full = sub.add_parser("video", help="play the local video alone in the whole terminal")
     full.add_argument("--video")
     full.add_argument("--fit",action="store_true",help="show all of the image with black margins")
-    from . import real_document, document_execution, tool_registry, skill_registry, mcp_bridge, agent_runtime
+    from . import real_document, document_execution, tool_registry, skill_registry, mcp_bridge, agent_runtime, project_cake
+    project_cake.configure(sub.add_parser("project", help="read-only Cake exploration of a selected Git project"))
     agent_runtime.configure(sub.add_parser("agent", help="select and execute explicitly approved bounded tool plans"))
     mcp_bridge.configure(sub.add_parser("mcp", help="discover and explicitly approve local MCP tools"))
     skill_registry.configure(sub.add_parser("skills", help="list and inspect bounded skills"))
@@ -61,6 +62,14 @@ def main(*, default_state=".owner-chef-state"):
     document_execution.configure(sub.add_parser("document-job", help="plan, approve, resume and verify real HWPX cards"))
     real_document.configure(sub.add_parser("document", help="preview or edit a real HWPX copy"))
     args = parser.parse_args()
+    if args.command == "project":
+        try:
+            result=project_cake.cli(args)
+            print(json.dumps(result,ensure_ascii=False,indent=2))
+            return 2 if result.get("status") in {"BLOCKED","TESTS_FAILED"} else 0
+        except (ValueError,OSError) as exc:
+            print(json.dumps({"error":str(exc)},ensure_ascii=False),file=sys.stderr)
+            return 2
     if args.command == "agent":
         try:
             result=agent_runtime.cli(args)

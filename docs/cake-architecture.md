@@ -301,3 +301,60 @@ v0.2 보완으로 선택적 합성 경로의 `expected_queries`와
 메타데이터 해시를 스냅샷과 연결한다. 그 값은 UNVERIFIED_CALLER이고
 미확인 의존성은 UNKNOWN이다. 실제 AST 파싱·파일 시스템 탐색·동적 호출 분석과
 컨트롤러 연동은 구현하지 않았다. 기존 cake-fixture/v1은 유지한다.
+
+
+## 실제 Git 프로젝트 탐색 (읽기 전용)
+
+합성 Cake와 별도로 `ownerchef/project_cake.py`는 사용자가 지정한 Git 작업
+트리 루트의 추적 파일만 읽는다. 최대 4,096개 경로, 512개 소스, 파일당
+128 KiB, 총 8 MiB로 제한한다. 숨김·비밀 이름 패턴·심볼릭 링크·바이너리·
+범위 초과 파일 및 미추적 파일은 제외한다. 이는 비밀 감지나 OS 격리를
+보증하지 않는다. 현재 작업 트리의 바이트와 선택 범위를 해시로 고정하고
+모델 응답 전후 변경이 있으면 중단한다.
+
+```sh
+./blusil project map /path/to/repo
+./blusil project search /path/to/repo 'DocumentController VERIFIED_STRUCTURE'
+./blusil project read /path/to/repo ownerchef/document_execution.py 59 70 --snapshot <snapshot_sha256>
+./blusil project explore /path/to/repo --request '검수 상태를 결정하는 코드와 테스트를 찾아줘'
+```
+
+콘솔에서는 `/project "<Git 프로젝트 루트>"`로 자연어 탐색을 요청한다.
+키워드와 정적 Python AST 함수·클래스·내부 import 연결로 후보를 정렬하고,
+8,000바이트 이하의 후보 자료만 로컬 모델에 준다. 모델은 제시된 파일의
+최대 20행 발췌를 최대 3개까지만 선택한다. 응답 역시 8,192바이트로 제한한다.
+동적 호출, 다른 언어의 의존성, 임베딩 기반 관련도, 전체 의미 분석,
+임의 파일 읽기·수정·코드/테스트 실행은 제공하지 않는다.
+
+## 프로젝트 수정 사본 및 검증 (별도의 승인)
+
+사용자가 선택한 파일 최대 4개에 대해 자연어 요청을 정확한 한 곳 교체로
+제안한다. 모델은 경로나 명령을 임의 생성할 수 없다. 사용자 지정 출력
+디렉터리는 프로젝트 외부에 있어야 하며 선택된 원본은 수정하지 않는다.
+모든 eligible 추적 텍스트를 별도의 새 프로젝트 사본으로 복제하고
+수정된 바이트, 전체 매니페스트 및 원본 스냅샷을 재검증한다.
+
+```sh
+./blusil project edit-plan /path/to/repo --output-dir /path/to/existing-output --file calc.py --file label.py --request '수정 요청'
+./blusil project edit-run JOB --approval TOKEN
+./blusil project test-run JOB --approval TEST_TOKEN --trust-project-code
+./blusil project edit-status JOB
+./blusil project edit-pause JOB
+./blusil project edit-resume JOB
+./blusil project edit-cancel JOB
+```
+
+테스트는 새 별도 1회성 승인과 명시적인 코드 신뢰를 요구하며, 고정된
+`python -B -s -m unittest discover -s tests -v`만 사본에서 실행한다.
+임의 셸 명령, 패키지 설치, 숨김·바이너리 자산 복원, OS 수준 격리,
+일반 테스트 프레임워크는 지원하지 않는다. 테스트는 실제 코드 실행이므로
+신뢰하지 않는 프로젝트에 사용하지 말 것. 환경변수 최소화, 120초·64KiB
+출력 제한, 종료 코드·테스트 수·출력 해시 및 사본 매니페스트 확인을
+사용하지만 테스트 자체가 시스템에 접근하는 것을 차단하지 않는다.
+
+대화형 `/project-edit "<repo>" "<output>" calc.py label.py`에서 자연어로
+요청하고 변경안과 테스트를 각각 승인한다. 승인 대기 중 "잠깐만"으로
+멈추고 "계속해줘"로 새 승인 검토를 시작할 수 있다. `/project-resume JOB`과
+`/project-status JOB`도 지원한다. 실행 중 강제 개입, 자동 재작업, 목표
+변경에 따른 재계획은 아직 제공하지 않는다. 목표 변경은 기존 계획을
+취소한 뒤 새 계획을 생성한다.

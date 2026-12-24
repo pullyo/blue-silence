@@ -27,6 +27,10 @@ COMMANDS = {
     "/resume": (" <작업 ID> [우선 카드]", "중단된 작업 재개", 1, 2),
     "/verify": (" <작업 ID>", "고정 버전 검수", 1, 1),
     "/handoff": (" <작업 ID>", "읽기 전용 인계 JSON", 1, 1),
+    "/project-edit": (" <Git 프로젝트> <출력폴더> <파일...>", "프로젝트 수정 계획", 3, 6),
+    "/project-resume": (" <작업 ID>", "프로젝트 검토 재개", 1, 1),
+    "/project-status": (" <작업 ID>", "프로젝트 작업 기록", 1, 1),
+    "/project": (" <Git 프로젝트>", "프로젝트 코드 탐색", 1, 1),
     "/agent": (" [파일] [출력폴더]", "로컬 AI 도구 자동 선택", 0, 2),
     "/agent-next": (" <작업 ID> [파일] [출력폴더]", "이전 결과로 다음 계획", 1, 3),
     "/agent-status": (" <작업 ID>", "도구 실행·검증 기록", 1, 1),
@@ -466,9 +470,72 @@ def agent_request(board, state, request, *, source=None, output=None, parent_id=
         board.line("  ! "+ui.visible(str(exc)))
 
 
+def project_review(board,state,result):
+    """Safe review boundaries: pause without approving, resume with a new token."""
+    from . import project_work
+    from .store import state_root,locked,connect
+    if result["status"]=="CLARIFY":
+        board.line("  추가 확인: "+ui.visible(result["question"]))
+        return
+    root=state_root(state,create=False)
+    job=result["id"]
+    while result["status"] in {"WAITING_APPROVAL","VERIFIED_COPY"}:
+        if result["status"]=="WAITING_APPROVAL":
+            plan=result["plan"]
+            board.line("  프로젝트 수정 계획 · 원본 보존")
+            for c in plan["changes"]:
+                board.line("  "+ui.visible(c["path"]))
+                board.line("    - "+ui.visible(c["before"]))
+                board.line("    + "+ui.visible(c["after"]))
+            board.line(f"  출력: {ui.visible(plan['output'])} · 추적 파일 사본")
+            answer=board._read_prompt("  수정 사본을 만들려면 YES (잠깐만 / 취소): ")
+            action=project_work.run
+            token=result["approval"]
+            kwargs={}
+        else:
+            board.line("  ✓ 수정 사본 검증 · 원본 유지")
+            board.line("  "+ui.visible(result["receipt"]["artifact"]))
+            board.line("  테스트: "+ui.visible(" ".join(result["plan"]["test_command"])))
+            board.line("  주의: 신뢰하는 프로젝트 코드만 실행하세요. OS 격리는 제공하지 않습니다.")
+            answer=board._read_prompt("  별도 테스트 실행을 승인하려면 YES (잠깐만 / 취소): ")
+            action=project_work.test_run
+            token=result["test_approval"]
+            kwargs={"trusted":True}
+        with locked(root),connect(root) as db:
+            if answer=="YES":
+                result=action(db,job,token,**kwargs)
+            elif answer in {"취소","취소해줘","NO"}:
+                result=project_work.cancel(db,job)
+            else:
+                result=project_work.pause(db,job)
+        if result["status"].startswith("PAUSED_"):
+            board.project_paused_id=job
+            board.line("  일시 중지 · 계속해줘로 검토 재개 (새 승인 필요)")
+            board.line("  또는 /project-resume "+ui.visible(job))
+            return
+    board.project_paused_id=None
+    label={"TESTS_PASSED":"✓ 테스트 통과","TESTS_FAILED":"! 테스트 실패","CANCELLED":"× 취소","BLOCKED":"! 작업 중단"}.get(result["status"],result["status"])
+    board.line("  "+ui.visible(label)+" ("+ui.visible(result["status"])+")")
+    if result.get("test_receipt"):
+        proof=result["test_receipt"]
+        board.line(f"  테스트 {proof['reported_tests']}개 · 종료 코드 {proof['returncode']}")
+        board.line("  자세히: /project-status "+ui.visible(job))
+    if result.get("reason"):
+        board.line("  ! "+ui.visible(result["reason"]))
+
+def project_resume(board,state,job):
+    from . import project_work
+    from .store import state_root,locked,connect
+    root=state_root(state,create=False)
+    with locked(root),connect(root) as db:
+        result=project_work.resume(db,job)
+    project_review(board,state,result)
+
+
 def main(state):
     board = ConsoleBoard()
     board.welcome()
+    board.project_paused_id=None
     first = True
     while True:
         board.line()
@@ -484,6 +551,12 @@ def main(state):
             kind, prefer = intent
             if kind == "pause":
                 board.line("  실행 중인 작업이 없어요. 현재 상태를 유지합니다.")
+                continue
+            if board.project_paused_id is not None and prefer is None:
+                try:
+                    project_resume(board,state,board.project_paused_id)
+                except (ValueError,OSError) as exc:
+                    board.line("  ! "+ui.visible(str(exc)))
                 continue
             if board.paused_job is None:
                 board.line("  아직 선택된 일시 중지 작업이 없어요.")
@@ -511,6 +584,64 @@ def main(state):
         if command == "/help":
             for name, (usage, desc, _, _) in COMMANDS.items():
                 board.line(f"  {name}{usage:<10}  {desc}")
+        elif command == "/project-edit":
+            from . import project_work
+            from .store import state_root,locked,connect
+            request=board._read_prompt("  어떤 부분을 수정할까요? ")
+            if request is None:
+                return 0
+            board.line("  로컬 AI · 수정 계획 생성 중")
+            try:
+                root=state_root(state)
+                with locked(root),connect(root) as db:
+                    result=project_work.create(db,args[0],args[1],args[2:],request)
+                project_review(board,state,result)
+            except (ValueError,OSError) as exc:
+                board.line("  ! "+ui.visible(str(exc)))
+        elif command == "/project-resume":
+            try:
+                project_resume(board,state,args[0])
+            except (ValueError,OSError) as exc:
+                board.line("  ! "+ui.visible(str(exc)))
+        elif command == "/project-status":
+            from . import project_work
+            from .store import state_root,locked,connect
+            try:
+                root=state_root(state,create=False)
+                with locked(root),connect(root) as db:
+                    info=project_work.status(db,args[0])
+                board.line("  "+ui.visible(info["status"]))
+                if info.get("receipt"):
+                    board.line("  "+ui.visible(info["receipt"]["artifact"]))
+                if info.get("test_receipt"):
+                    proof=info["test_receipt"]
+                    board.line(f"  테스트 {proof['reported_tests']}개 · 종료 코드 {proof['returncode']}")
+                    for line in proof["output_tail"].splitlines()[-12:]:
+                        board.line("  "+ui.visible(line))
+            except (ValueError,OSError) as exc:
+                board.line("  ! "+ui.visible(str(exc)))
+        elif command == "/project":
+            from .project_cake import explore
+            request=board._read_prompt("  어떤 코드나 기능을 찾을까요? ")
+            if request is None:
+                return 0
+            board.line("  Cake · 읽기 전용 프로젝트 탐색 중")
+            try:
+                result=explore(args[0],request)
+                cover=result["coverage"]
+                board.line(f"  추적 {cover['tracked']}개 · 탐색 {cover['indexed']}개 · 제외 {cover['skipped']}개")
+                if result["status"]=="CLARIFY":
+                    board.line("  추가 확인: "+ui.visible(result["question"]))
+                elif result["status"]=="NO_MATCH":
+                    board.line("  관련 코드를 찾지 못했어요. 함수 이름이나 키워드로 다시 검색하세요.")
+                else:
+                    for hit in result["excerpts"]:
+                        board.line(f"  {ui.visible(hit['path'])}:{hit['first']}-{hit['last']}")
+                        for line in hit["text"].splitlines():
+                            board.line("    "+ui.visible(line))
+                    board.line("  읽기 완료 · 파일 변경/코드 실행 없음")
+            except (ValueError,OSError) as exc:
+                board.line("  ! "+ui.visible(str(exc)))
         elif command == "/agent":
             request=board._read_prompt("  어떤 작업을 할까요? ")
             if request is None:
