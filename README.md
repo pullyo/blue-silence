@@ -21,7 +21,7 @@ English · [한국어](README.ko.md)
 
 ## Why KIMJANG?
 
-In the Korean tradition of *kimjang*, people gather ingredients, divide preparations, make kimchi together, and check the result. KIMJANG applies that idea to agent work: each stage has a clear responsibility, and completion requires evidence rather than an agent's claim.
+*Named after kimjang (김장), the Korean communal tradition of making kimchi together. In kimjang, people carefully prepare ingredients, divide the work, and share the result after tasting and checking it. KIMJANG brings that same spirit to software: tasks run in parallel within separate workspaces, and results are independently verified before they are accepted.*
 
 - **Small, offline core:** Python standard library, SQLite, and local Git. No model API or external Python package is required for the synthetic workflow.
 - **Controlled execution:** explicit file scope, one-use approval, durable intent and receipt records, and fail-closed recovery.
@@ -33,22 +33,25 @@ In the Korean tradition of *kimjang*, people gather ingredients, divide preparat
 
 ## Architecture
 
-The following is the intended unified flow. Not every branch is connected to every real execution path yet.
+### Seven responsibility layers
 
-```mermaid
-flowchart LR
-    H["Harvest<br/>Gather context"] --> D["Doma<br/>Prepare task plan"]
-    D --> C["Controller<br/>Review and approve"]
-    C --> W["Workers / tools<br/>Execute in scope"]
-    W --> V["Verifier<br/>Check evidence"]
-    V -->|Pass| R["Result"]
-    V -. "Missing context" .-> H
-    V -. "Revise plan" .-> D
-    V -. "Review repair" .-> C
-    V -. "Verified experience" .-> K["Kimchi Master<br/>Experimental memory"]
-    K -. "Future reference" .-> H
-    S["Steering<br/>User intervention"] --> C
-```
+This is the intended integrated architecture. The status table below distinguishes implemented paths from experimental modules.
+
+<div align="center">
+  <a href="docs/architecture.en.svg"><img src="docs/architecture.en.svg" alt="Seven responsibility layers of KIMJANG" width="860" /></a>
+</div>
+
+### Selective feedback
+
+**Harvest → Doma → Controller → Workers → Verifier → Result**
+
+The intended workflow revisits only the necessary stage. Repair requires the controller to review scope and approve the action again.
+
+<div align="center">
+  <a href="docs/feedback.en.svg"><img src="docs/feedback.en.svg" alt="Selective feedback and verification outcomes" width="760" /></a>
+  <br/>
+  <a href="docs/feedback.en.svg">View full-size diagram</a>
+</div>
 
 | Component | Responsibility | Current status |
 | --- | --- | --- |
@@ -60,7 +63,7 @@ flowchart LR
 | **Steering** | Pause, resume, cancel and safe-boundary intervention | Partial; no live model interrupt |
 | **Kimchi Master** | Review, reuse and retire verified memories | Standalone experiment; not coupled to execution |
 
-The solid arrows describe responsibilities, not proof that a general-purpose autonomous pipeline exists. Dashed feedback arrows describe the integration goal. [Design notes](docs/kimjang-design-v02.md) · [Harvest design](docs/cake-architecture.md) · [Doma design](docs/dynamic-planning.md) · [Memory design](docs/kimchi-master.md).
+Dashed feedback arrows describe the integration goal, not a general-purpose autonomous pipeline. Kimchi Master is not connected to production paths. [Design notes](docs/kimjang-design-v02.md) · [Harvest design](docs/cake-architecture.md) · [Doma design](docs/dynamic-planning.md) · [Memory design](docs/kimchi-master.md).
 
 ## Quick start
 
