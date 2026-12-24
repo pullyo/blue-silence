@@ -33,14 +33,6 @@
 
 ## 구조
 
-### 7개 책임 계층
-
-KIMJANG의 통합 목표 아키텍처입니다. 구현된 개별 경로와 미연결 실험 모듈은 아래 표에서 구분합니다.
-
-<div align="center">
-  <a href="docs/architecture.ko.svg"><img src="docs/architecture.ko.svg" alt="KIMJANG의 7개 책임 계층" width="860" /></a>
-</div>
-
 ### 선택적 순환
 
 **수확 → 도마 → 승인·배정 → 실행 → 독립 검수 → 완료**
@@ -48,10 +40,21 @@ KIMJANG의 통합 목표 아키텍처입니다. 구현된 개별 경로와 미�
 검수 결과에 따라 필요한 단계만 다시 검토하는 목표 흐름입니다. 재작업은 제어기의 새 범위 확인과 승인 없이 실행하지 않습니다.
 
 <div align="center">
-  <a href="docs/feedback.ko.svg"><img src="docs/feedback.ko.svg" alt="선택적 순환 및 검수 결과별 다음 행동" width="760" /></a>
+  <a href="docs/feedback.ko.svg?raw=true"><img src="docs/feedback.ko.svg" alt="선택적 순환 및 검수 결과별 다음 행동" width="780" /></a>
   <br/>
-  <a href="docs/feedback.ko.svg">원본 크기로 보기</a>
+  <a href="docs/feedback.ko.svg?raw=true">원본 크기로 보기</a>
 </div>
+
+<details>
+<summary>7개 책임 계층</summary>
+
+KIMJANG의 통합 목표 아키텍처입니다. 구현된 개별 경로와 미연결 실험 모듈은 아래 표에서 구분합니다.
+
+<div align="center">
+  <a href="docs/architecture.ko.svg?raw=true"><img src="docs/architecture.ko.svg" alt="KIMJANG의 7개 책임 계층" width="780" /></a>
+</div>
+
+</details>
 
 | 구성 | 역할 | 현재 상태 |
 | --- | --- | --- |

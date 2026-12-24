@@ -33,14 +33,6 @@ English · [한국어](README.ko.md)
 
 ## Architecture
 
-### Seven responsibility layers
-
-This is the intended integrated architecture. The status table below distinguishes implemented paths from experimental modules.
-
-<div align="center">
-  <a href="docs/architecture.en.svg"><img src="docs/architecture.en.svg" alt="Seven responsibility layers of KIMJANG" width="860" /></a>
-</div>
-
 ### Selective feedback
 
 **Harvest → Doma → Controller → Workers → Verifier → Result**
@@ -48,10 +40,21 @@ This is the intended integrated architecture. The status table below distinguish
 The intended workflow revisits only the necessary stage. Repair requires the controller to review scope and approve the action again.
 
 <div align="center">
-  <a href="docs/feedback.en.svg"><img src="docs/feedback.en.svg" alt="Selective feedback and verification outcomes" width="760" /></a>
+  <a href="docs/feedback.en.svg?raw=true"><img src="docs/feedback.en.svg" alt="Selective feedback and verification outcomes" width="780" /></a>
   <br/>
-  <a href="docs/feedback.en.svg">View full-size diagram</a>
+  <a href="docs/feedback.en.svg?raw=true">View full-size diagram</a>
 </div>
+
+<details>
+<summary>Seven responsibility layers</summary>
+
+This is the intended integrated architecture. The status table below distinguishes implemented paths from experimental modules.
+
+<div align="center">
+  <a href="docs/architecture.en.svg?raw=true"><img src="docs/architecture.en.svg" alt="Seven responsibility layers of KIMJANG" width="780" /></a>
+</div>
+
+</details>
 
 | Component | Responsibility | Current status |
 | --- | --- | --- |
