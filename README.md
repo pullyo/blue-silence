@@ -46,13 +46,20 @@ flowchart TB
     D --> C["Controller<br/>Review and approve"]
     C --> W["Workers / tools<br/>Execute in scope"]
     W --> V["Verifier<br/>Check evidence"]
-    V -->|Pass| R["Result"]
+    V -->|Pass| R(["Result"])
     V -. "Missing context" .-> H
     V -. "Revise plan" .-> D
     V -. "Review repair" .-> C
     V -. "Verified experience" .-> K["Kimchi Master<br/>Experimental memory"]
     K -. "Future reference" .-> H
     S["Steering<br/>User intervention"] --> C
+
+    classDef control stroke:#58a6ff,stroke-width:2px,font-weight:bold;
+    classDef check stroke:#3fb950,stroke-width:2px,font-weight:bold;
+    classDef memory stroke:#8c959f,stroke-dasharray:5 3;
+    class C control;
+    class V,R check;
+    class K,S memory;
 ```
 
 ### Seven responsibility layers
