@@ -14,7 +14,7 @@ class TerminalBoard(unittest.TestCase):
                                 str(Path(t)/"state"), "ui"], input="1\n0\n", text=True,
                                capture_output=True, cwd=ROOT, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
-        self.assertIn("BLUE SILENCE", p.stdout)
+        self.assertIn("KIMJANG", p.stdout)
         self.assertIn("동시 작업: 저장 로직 · 설정 화면", p.stdout)
         self.assertLess(p.stdout.index("동시 작업:"), p.stdout.index("작업 중: 통합 요약"))
         self.assertIn("검수 통과 (VERIFIED)", p.stdout)

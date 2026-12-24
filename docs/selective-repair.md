@@ -2,8 +2,8 @@
 
 ```sh
 state="$(mktemp -d)/blusil-state"
-./blusil --state "$state" start examples/selective-repair-demo.json
-./blusil --state "$state" verify selective-demo --repair-loop
+./kimjang --state "$state" start examples/selective-repair-demo.json
+./kimjang --state "$state" verify selective-demo --repair-loop
 ```
 
 The fixture intentionally fails the storage check once. The verifier identifies

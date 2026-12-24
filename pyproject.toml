@@ -1,5 +1,5 @@
 [project]
-name = "blue-silence"
+name = "kimjang"
 version = "0.1.0"
 description = "A local synthetic task harness with independent verification"
 readme = "README.md"
@@ -9,7 +9,7 @@ license-files = ["LICENSE"]
 dependencies = []
 
 [project.urls]
-Repository = "https://github.com/pullyo/blue-silence"
+Repository = "https://github.com/pullyo/kimjang"
 
 [tool.ruff]
 target-version = "py311"

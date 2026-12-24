@@ -136,7 +136,7 @@ def get(prompt):
 
 def main(state, spec=None):
     board = Board()
-    board.line("  BLUE SILENCE  /  TERMINAL")
+    board.line("  KIMJANG  /  TERMINAL")
     board.line("  ─────────────────────")
     if spec:
         board.line("  합성 작업을 시작해요.")

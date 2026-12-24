@@ -74,7 +74,7 @@ class ConsoleBoard(ui.Board):
 
     def logo_frame(self, phase):
         copy = {
-            3: self.paint("BLUE SILENCE", "1;37") + "  " + self.paint("v0.1", "33"),
+            3: self.paint("KIMJANG", "1;37") + "  " + self.paint("v0.1", "33"),
             5: "작업 분배 · 병렬 실행 · 독립 검수",
             6: self.paint("자연어로 작업을 요청하세요", "2"),
             9: self.paint("/demo", "1;33") + "      모의 실행",
@@ -100,7 +100,7 @@ class ConsoleBoard(ui.Board):
             return False
         if len(data) > MAX_SPLASH_BYTES or not data.startswith((b"GIF87a", b"GIF89a")) or not data.endswith(b";"):
             return False
-        self.line(self.paint("  BLUE SILENCE", "1;37") + "  " + self.paint("v0.1", "33") + "   작업 도구")
+        self.line(self.paint("  KIMJANG", "1;37") + "  " + self.paint("v0.1", "33") + "   작업 도구")
         media = base64.b64encode(data).decode("ascii")
         protocol = f"\x1b]1337;File=inline=1;size={len(data)};width=32;height=12;preserveAspectRatio=1:{media}\x07"
         self.line(protocol)
@@ -110,7 +110,7 @@ class ConsoleBoard(ui.Board):
         return True
 
     def text_welcome(self, width):
-        title = self.paint("BLUE SILENCE", "1;37") + "  " + self.paint("v0.1", "2")
+        title = self.paint("KIMJANG", "1;37") + "  " + self.paint("v0.1", "2")
         if width < 52:
             self.line("  " + title)
             self.line("  자연어로 작업을 요청하세요.")
@@ -155,7 +155,7 @@ class ConsoleBoard(ui.Board):
         return line
 
     def read_command(self, first):
-        prompt = "  blusil ❯ "
+        prompt = "  kimjang ❯ "
         while self.deferred_inputs:
             kind, text = self.deferred_inputs.popleft()
             if kind == "command":
@@ -371,7 +371,7 @@ def agent_result(board, result, *, preview=False, detail=False):
     if result.get("status") == "CLARIFY":
         board.line("  추가 확인: " + ui.visible(result["question"]))
         return
-    board.line("  blusil / AGENT  ·  " + ui.visible(result["status"]))
+    board.line("  kimjang / AGENT  ·  " + ui.visible(result["status"]))
     board.line("  작업 ID: " + ui.visible(result["id"]))
     if result.get("source"):
         board.line("  대상 파일: " + ui.visible(result["source"]))

@@ -55,7 +55,7 @@ def start_pty(columns=100, reduced=False, rows=30, commands=b"/exit\n", wait_aft
                 raise
             if not data: break
             raw += data
-            if prompt_at is None and "blusil ❯".encode() in raw:
+            if prompt_at is None and "kimjang ❯".encode() in raw:
                 prompt_at = time.monotonic()
         try:
             code = child.wait(timeout=2)
@@ -74,8 +74,8 @@ def start_pty(columns=100, reduced=False, rows=30, commands=b"/exit\n", wait_aft
 class LogoTests(unittest.TestCase):
     def test_animation_draws_then_returns_to_input(self):
         output = start_pty(wait_for_frames=12).decode()
-        before, after = output.split("blusil ❯", 1)
-        self.assertIn("BLUE SILENCE", before)
+        before, after = output.split("kimjang ❯", 1)
+        self.assertIn("KIMJANG", before)
         self.assertIn("작업 분배 · 병렬 실행 · 독립 검수", output)
         self.assertIn("\x1b[48;2;", output)
         self.assertNotIn("▀", output)
@@ -100,14 +100,14 @@ class LogoTests(unittest.TestCase):
         for config in ({"reduced":True},{"columns":34},{"rows":7}):
             with self.subTest(config=config):
                 output=start_pty(**config)
-                self.assertIn(b"BLUE SILENCE",output)
+                self.assertIn(b"KIMJANG",output)
                 self.assertNotIn(b"\x1b[18A",output)
                 self.assertNotIn(b"\x1b[21A",output)
 
     def test_default_apple_terminal_uses_natural_request_first_and_explicit_demo(self):
         output = start_pty(banner="", commands=b"/demo\n/inspect\n/exit\n")
-        startup = output.split("blusil ❯".encode(), 1)[0]
-        self.assertIn(b"BLUE SILENCE", startup)
+        startup = output.split("kimjang ❯".encode(), 1)[0]
+        self.assertIn(b"KIMJANG", startup)
         self.assertIn("자연어".encode(), startup)
         self.assertIn(b"/demo",startup)
         self.assertIn("●──┐".encode(), startup)
@@ -119,8 +119,8 @@ class LogoTests(unittest.TestCase):
 
     def test_plain_banner_does_not_require_a_wide_terminal(self):
         output = start_pty(columns=34, rows=12, banner="")
-        startup = output.split("blusil ❯".encode(), 1)[0]
-        self.assertIn(b"BLUE SILENCE", startup)
+        startup = output.split("kimjang ❯".encode(), 1)[0]
+        self.assertIn(b"KIMJANG", startup)
         self.assertIn(b"/inspect", startup)
         self.assertNotIn("●──┐".encode(), startup)
 
@@ -159,5 +159,5 @@ class LogoTests(unittest.TestCase):
     def test_redirected_output_has_no_animation_controls(self):
         p=subprocess.run([sys.executable,"-B","-m","ownerchef","shell"],cwd=ROOT,
                          input=b"/exit\n",capture_output=True,timeout=5,check=True)
-        self.assertIn(b"BLUE SILENCE",p.stdout)
+        self.assertIn(b"KIMJANG",p.stdout)
         self.assertNotIn(b"\x1b",p.stdout)

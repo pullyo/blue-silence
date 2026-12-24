@@ -80,7 +80,7 @@ def _plain(state, width, phase, color):
     proof = state.get("verification") or {}
     completed = status == "VERIFIED_STRUCTURE" and proof.get("status") == "VERIFIED_STRUCTURE"
     cards = state.get("cards", [])
-    lines = ["  blusil / REAL HWPX", "  " + status,
+    lines = ["  kimjang / REAL HWPX", "  " + status,
              "  " + ("approval: consumed" if state.get("consumed") else "approval: pending"),
              "  TASK ROUTE"]
     for card in cards:
@@ -125,7 +125,7 @@ def document_rows(state, width, phase="", tick=0, color=False, events=()):
               "evidence : " + ("card verified" if selected.get("receipt") else "pending")]
     if selected.get("change",{}).get("after"):
         detail.append("target   : " + selected["change"]["after"])
-    rows = [paint("  blusil", "1;94",color)+"  / REAL HWPX    "+paint(status,"1;37",color),
+    rows = [paint("  kimjang", "1;94",color)+"  / REAL HWPX    "+paint(status,"1;37",color),
             clip("  source: "+state.get("source_name","-")+"  ·  "+state.get("id",""),width-1),
             paint("  TASK ROUTE   ·   "+str(sum(c.get("status")=="RUNNING" for c in cards))+" running / "+str(len(cards))+" cards","94",color)]
     for i in range(max(len(route),len(detail))):
@@ -155,7 +155,7 @@ def synthetic_rows(cards, states, verification, final, width, goal="", tick=0, c
     rest = [c for c in cards if c.get("requires")]
     def cs(c):
         return state_map.get(states.get(c["id"],"대기"),"QUEUED")
-    rows = [paint("  blusil / TASK ROUTE","1;94",color)+"   SYNTHETIC ONLY",
+    rows = [paint("  kimjang / TASK ROUTE","1;94",color)+"   SYNTHETIC ONLY",
             clip("  목표: "+goal,width-1)]
     if len(rest)==1 and len(roots)>1 and set(rest[0]["requires"])=={c["id"] for c in roots}:
         rows += _branch_rows([(labels.get(c["id"],c["id"])+" ["+states.get(c["id"],"대기")+"]",cs(c)) for c in roots],
@@ -237,7 +237,7 @@ def agent_rows(state, width, phase="", tick=0, color=False, *, document=None):
     status = shown["status"]
     steps = shown["steps"]
     verified = sum(s["status"] == "VERIFIED" for s in steps)
-    rows = [("  blusil / 작업 실행  ·  " + status, "1;37"),
+    rows = [("  kimjang / 작업 실행  ·  " + status, "1;37"),
             ("  " + ("승인 확인" if shown["consumed"] else "승인 대기") + "  ·  실제 도구 " + str(len(steps)) + "개", "2")]
     for i, step in enumerate(steps):
         mark,label,tone = _AGENT_STATES.get(step["status"],("·",step["status"],"2"))

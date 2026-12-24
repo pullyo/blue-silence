@@ -1,4 +1,4 @@
-# Blue Silence v0.1 · 합성 실행 데모
+# KIMJANG v0.1 · 합성 실행 데모
 
 주방장(고정 레시피) → 작업 카드 → 준비된 카드 배정(최대 2장 동시) →
 분리된 Git worktree의 모의 셰프 → 제어기 통합 → 독립 검수.
@@ -14,7 +14,7 @@
 - Python 3.11+와 로컬 Git이 필요합니다. 지원 환경은 POSIX Linux와
   macOS입니다. 상태 잠금에 `fcntl.flock`을 사용하므로 Windows에서는
   네이티브 실행 대신 WSL2의 Linux 환경에서 실행하세요.
-- 제품·저장소 이름은 Blue Silence, CLI는 `blusil`입니다. 기존 구현과
+- 기존 Blue Silence의 새 제품·저장소 이름은 KIMJANG(김장), CLI는 `kimjang`입니다. 기존 `./blusil`도 유지합니다. 기존 구현과
   로컬 상태의 호환성을 위해 내부 패키지 `ownerchef`, 상태 디렉터리
   `.owner-chef-state`, 레거시 진입점 `python3 -B -m ownerchef`를 유지합니다.
 
@@ -23,22 +23,22 @@
 ## 맥 터미널에서 시작
 
 ```sh
-git clone https://github.com/pullyo/blue-silence.git
-cd blue-silence
-./blusil
+git clone https://github.com/pullyo/kimjang.git
+cd kimjang
+./kimjang
 ```
 
 첫 입력에서 Enter나 `/demo`를 누르면 합성 데모를 실행합니다.
-기존 설치는 프로젝트 폴더에서 `./blusil`을 실행하면 됩니다.
+기존 설치는 프로젝트 폴더에서 `./kimjang`을 실행하면 됩니다.
 기존 `python3 -B -m ownerchef` 명령도 계속 사용할 수 있습니다.
 
 ## JSON 명령으로 데모 실행
 
 ```sh
 state="$(mktemp -d)/state"
-./blusil --state "$state" start examples/settings-demo.json
-./blusil --state "$state" status settings
-./blusil --state "$state" verify settings
+./kimjang --state "$state" start examples/settings-demo.json
+./kimjang --state "$state" status settings
+./kimjang --state "$state" verify settings
 ```
 
 정상 상태는 READY_TO_VERIFY → VERIFIED입니다. start의 attempt_log에서
@@ -47,7 +47,7 @@ storage와 screen의 실행 구간이 겹치고 summary는 그 둘이 끝난 뒤
 준비는 직렬이며, 모의 워커 실행 구간만 병렬입니다.
 
 같은 셸에서 중단된 데모에 대해
-`./blusil --state "$state" resume settings`를 실행합니다.
+`./kimjang --state "$state" resume settings`를 실행합니다.
 영수증 없는 실행 의도는 BLOCKED로 남기며 자동 재실행하지 않습니다.
 검수 실패 시 관련 카드와 그 후속 카드를 예산 안에서 한 번 재배정합니다.
 재배정 후 READY_TO_VERIFY이면 verify를 다시 실행합니다. 결과는 JSON의
@@ -83,10 +83,10 @@ python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 ## 터미널 콘솔
 
 ```sh
-./blusil
+./kimjang
 ```
 
-`blusil ❯`에서 첫 입력으로 Enter를 누르거나 `/demo`를 입력하면 새 모의 작업을
+`kimjang ❯`에서 첫 입력으로 Enter를 누르거나 `/demo`를 입력하면 새 모의 작업을
 엽니다. 넓은 터미널은 작업 카드가 한 줄에서 갱신되고, 좁은 창이나 파일로
 출력할 때는 각 카드를 텍스트로 남깁니다. 작업 목표, 병렬 배정, 통합과 독립
 검수를 화면에서 확인할 수 있습니다.
@@ -98,29 +98,29 @@ python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 - `/help`: 전체 명령. `/exit`: 종료.
 
 콘솔은 일반 문장이나 임의 셸 명령을 실행하지 않습니다. 모드를 명시하려면
-`./blusil shell`을 사용하세요.
+`./kimjang shell`을 사용하세요.
 
-`./blusil`은 프로젝트의 기존 `.owner-chef-state`를 그대로 사용합니다.
+`./kimjang`은 프로젝트의 기존 `.owner-chef-state`를 그대로 사용합니다.
 별도 상태를 원하면 `--state <경로>`를 지정할 수 있습니다.
-기존 번호 메뉴는 `./blusil ui`에서, JSON 자동화는
+기존 번호 메뉴는 `./kimjang ui`에서, JSON 자동화는
 기존 `start`·`status`·`resume`·`verify` 명령에서 그대로 쓸 수
 있습니다. 새 UI는 `ownerchef/console.py`에 있습니다.
 
 맥 기본 터미널의 기본 시작 화면은 그림 없이 이름, 모의 모드, 자주 쓰는 명령을
 먼저 표시합니다. 창이 좁으면 기호를 빼고 명령을 여러 줄로 나눕니다.
 
-가마솥 애니메이션을 다시 보려면 `OWNER_CHEF_BANNER=cauldron ./blusil`를
+가마솥 애니메이션을 다시 보려면 `OWNER_CHEF_BANNER=cauldron ./kimjang`를
 실행하세요. 충분히 넓은 컬러 창에서는 첫 입력을 기다리는 동안 김과 거품이 움직입니다.
 `OWNER_CHEF_NO_MOTION=1`을 주면 움직이지 않습니다.
 
 iTerm2의 직접 세션은 내장 GIF를 표시합니다. 별도 `imgcat` 설치는 필요하지 않습니다.
 iTerm2에서도 텍스트 시작 화면을 쓰려면
-`OWNER_CHEF_BANNER=minimal ./blusil`를 실행하세요.
+`OWNER_CHEF_BANNER=minimal ./kimjang`를 실행하세요.
 
 ## 좌우 분할 터미널
 
 ```sh
-./blusil split
+./kimjang split
 ```
 
 왼쪽은 로컬 영상의 흑백 문자 프레임, 오른쪽은 기존 작업 명령과 검수 로그입니다.
@@ -133,7 +133,7 @@ iTerm2에서도 텍스트 시작 화면을 쓰려면
 출처: [Bad Apple!! 그림자 PV 원본](https://www.nicovideo.jp/watch/sm8628149),
 [Internet Archive 보존본](https://archive.org/details/nicovideo-sm8628149).
 
-영상만 터미널에 꽉 차게 재생하려면 `./blusil video`를 실행하세요.
+영상만 터미널에 꽉 차게 재생하려면 `./kimjang video`를 실행하세요.
 문자 글리프 대신 터미널 칸 전체를 배경색으로 채웁니다. 기본은 가운데를
 기준으로 여백 없이 표시하므로 창 비율에 따라 가장자리가 잘릴 수 있습니다.
 `video --fit`은 검은 여백을 허용해 전체 장면을 표시합니다.
@@ -177,11 +177,11 @@ iTerm2에서도 텍스트 시작 화면을 쓰려면
 ## 다른 하네스로 작업 인계
 
 ```bash
-./blusil handoff settings                  # 기존 작업 ID를 지정
-# 대화형 blusil shell에서도 /handoff settings 사용 가능
-./blusil handoff settings > settings-handoff.json
+./kimjang handoff settings                  # 기존 작업 ID를 지정
+# 대화형 kimjang shell에서도 /handoff settings 사용 가능
+./kimjang handoff settings > settings-handoff.json
 # 다른 상태 폴더에서 작업했다면:
-./blusil --state "$state" handoff settings
+./kimjang --state "$state" handoff settings
 ```
 
 `blusil-handoff/v1` JSON에는 작업 목표, 카드 의존관계, 허용·금지 경로와
@@ -201,10 +201,10 @@ iTerm2에서도 텍스트 시작 화면을 쓰려면
 
 ```sh
 state="$(mktemp -d)/state"
-./blusil --state "$state" start examples/settings-demo.json --one-batch
-./blusil --state "$state" checkpoint settings
+./kimjang --state "$state" start examples/settings-demo.json --one-batch
+./kimjang --state "$state" checkpoint settings
 # 별도 터미널 또는 프로세스에서 같은 로컬 상태 디렉터리를 지정한다.
-./blusil --state "$state" checkpoint-inspect settings
+./kimjang --state "$state" checkpoint-inspect settings
 ```
 
 `checkpoint-inspect`는 로컬 SQLite와 스냅샷을 읽기 전용으로 대조해
@@ -219,9 +219,9 @@ state="$(mktemp -d)/state"
 
 ```sh
 # 위의 중간 체크포인트를 별도 보고서로 보낸다.
-./blusil --state "$state" checkpoint-inspect settings > settings-checkpoint.json
+./kimjang --state "$state" checkpoint-inspect settings > settings-checkpoint.json
 # 수신 측 별도 프로세스에서 동일한 신뢰된 로컬 증거와 대조한다.
-./blusil --state "$state" handoff-check settings settings-checkpoint.json
+./kimjang --state "$state" handoff-check settings settings-checkpoint.json
 ```
 
 일치하면 `MATCHED_LOCAL_CHECKPOINT`, 재사용 가능한 카드 2개, 남은 카드 1개,
@@ -237,12 +237,12 @@ state="$(mktemp -d)/state"
 
 ```sh
 state="$(mktemp -d)/state"
-./blusil --state "$state" start examples/approval-demo.json
-./blusil --state "$state" approval-request approval-demo approval-demo
+./kimjang --state "$state" start examples/approval-demo.json
+./kimjang --state "$state" approval-request approval-demo approval-demo
 # 출력된 arguments를 확인하고 approval_id를 아래 ID에 넣는다.
-./blusil --state "$state" approve approval-demo ID
-./blusil --state "$state" resume approval-demo --approval ID
-./blusil --state "$state" verify approval-demo
+./kimjang --state "$state" approve approval-demo ID
+./kimjang --state "$state" resume approval-demo --approval ID
+./kimjang --state "$state" verify approval-demo
 ```
 
 승인은 작업·카드·모델 없는 모의 호출의 정규 JSON 해시·관찰 ID·기준 해시에 묶이며,
@@ -259,11 +259,11 @@ state="$(mktemp -d)/state"
 
 ```sh
 state="$(mktemp -d)/state"
-./blusil --state "$state" start examples/settings-demo.json --context-demo
-./blusil --state "$state" context-search settings "fixture_demo_marker"
-./blusil --state "$state" status settings
-./blusil --state "$state" resume settings
-./blusil --state "$state" verify settings
+./kimjang --state "$state" start examples/settings-demo.json --context-demo
+./kimjang --state "$state" context-search settings "fixture_demo_marker"
+./kimjang --state "$state" status settings
+./kimjang --state "$state" resume settings
+./kimjang --state "$state" verify settings
 ```
 
 - 16,384 UTF-8 바이트 이하 출력은 그대로 통과하고, 초과한 합성 출력은
@@ -288,7 +288,7 @@ state="$(mktemp -d)/state"
   승인 전달 경로가 없으면 `NO_CHANNEL`로 거부하고, 실행이 종료되면 남은
   대기 기록을 취소합니다. 정확 호출 승인과 일회 소비 규칙은 그대로입니다.
   외부 서비스로 알림을 보내거나 실제 메시지 전달을 확인하는 기능은 아닙니다.
-  새 임시 상태에서 `./blusil --state "$state" start examples/approval-demo.json --no-channel`로
+  새 임시 상태에서 `./kimjang --state "$state" start examples/approval-demo.json --no-channel`로
   승인 경로 부재를 재현할 수 있습니다. 이전 버전의 미결 승인에 새 대기 기록이
   없으면 다시 승인 요청해야 하며 기존 승인을 임의로 연장하지 않습니다.
 - **보관과 정리:** 큰 출력의 보관 참조와 압축 완료 기록은 해당 실행 영수증과
