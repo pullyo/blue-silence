@@ -45,7 +45,7 @@ flowchart LR
 
 ## Requirements and compatibility
 
-Python 3.11+ and local Git; macOS and Linux (POSIX) are target platforms. On Windows use WSL2 because the state lock uses `fcntl.flock`. A new remote CI pass on Ubuntu/macOS has not yet been confirmed. The public CLI is `blusil`; the internal `ownerchef` package, `.owner-chef-state` marker and legacy entrypoint remain for compatibility.
+Python 3.11+ and local Git; macOS and Linux (POSIX) are target platforms. On Windows use WSL2 because the state lock uses `fcntl.flock`. Commit e85f229 passed all four Ubuntu/macOS and Python 3.11/3.14 jobs with 155 tests each. See [CI and PTY evidence](docs/ci-validation.md); newer working changes require separate verification. The public CLI is `blusil`; the internal `ownerchef` package, `.owner-chef-state` marker and legacy entrypoint remain for compatibility.
 
 ## New in the synthetic prototype
 
@@ -57,13 +57,14 @@ Python 3.11+ and local Git; macOS and Linux (POSIX) are target platforms. On Win
 - **Steering (control):** safe boundary pauses and priority changes among existing ready cards; no actual LLM streaming interrupt.
 - Optional visual modules now live in `ownerchef/visual/`, retaining legacy imports.
 
-These implemented features are local synthetic demonstrations. Cake's optional integration does not establish actual model-token savings or arbitrary-project exploration. Real-model execution, external harness integration and OS isolation remain unverified. See the [detailed Korean guide](docs/guide.ko.md) for commands and limitations.
+These implemented features are local synthetic demonstrations. Cake's optional integration does not establish actual model-token savings or arbitrary-project exploration. The separate limited local-model file/document workflows are described below; arbitrary-project execution, external harness integration and OS isolation remain unverified. See the [detailed Korean guide](docs/guide.ko.md) for commands and limitations.
 
-### Design and research (not runtime features)
+### Preview and research prototypes (not runtime features)
 
-- **Kimchi Master (memory):** evidence-based memory lifecycle with version-bound human review; [design only](docs/kimchi-master.md).
-- **Dynamic planning:** bounded read-only planning previews and synthetic schedule proposals; [design only](docs/dynamic-planning.md).
-- **Local advisor:** isolated synthetic intent-classification pilot; [research only](docs/local-advisor-pilot.md). No automatic routing or tool authority.
+- **Kimchi Master (memory):** standalone in-memory synthetic record/review/maturity/retirement and bounded advisory recall; no runtime memory hooks. [Design](docs/kimchi-master.md).
+- **Doma / dynamic planning (task decomposition):** read-only validation of hand-authored bounded synthetic card proposals and human-review-only gate; no automatic route, scheduling or execution. [Design](docs/dynamic-planning.md).
+- **Cake preview loader (exploration input):** validates supplied text/hash/alias bundles and optional unverified structural counts in memory, not actual project AST discovery. No controller integration.
+- **Local advisor (intent assistance):** isolated synthetic intent-classification pilot; [research only](docs/local-advisor-pilot.md). No automatic routing or tool authority.
 - [v0.2 design and review priorities](docs/blusil-design-v02.md): proposed measurements distinguish exploration bytes, delivered context bytes and any separately measured model tokens/cost; no model savings are claimed.
 
 ### Partial handoff demonstration
@@ -88,7 +89,7 @@ cd blue-silence
 ./blusil
 ```
 
-Press **Enter** (or type `/demo`) at the `blusil ❯` prompt to launch the synthetic demo. The legacy module entrypoint `python3 -B -m ownerchef` remains available.
+Type a natural-language request at the `blusil ❯` prompt. Use `/demo` explicitly to launch the synthetic demo; an empty Enter does nothing. The legacy module entrypoint `python3 -B -m ownerchef` remains available.
 
 ### Run via JSON CLI
 
@@ -124,19 +125,20 @@ state="$(mktemp -d)/state"
 ```
 
 At `blusil ❯`:
-- `Enter` or `/demo` — start a new synthetic run.
+- `/demo` — start a new synthetic run.
 - `/inspect` (or `/inspect <job-id>`) — view changed files, check names, exit codes, logs, and snapshot hashes.
 - `/status` — list jobs and current states.
 - `/start "path with spaces.json"` — run a custom task spec.
 - `/help` / `/exit` — show all commands or quit.
 
-The console never executes free-form prompts or arbitrary shell commands. Use `./blusil shell` to specify console mode explicitly, or `./blusil ui` for the legacy numbered menu. State defaults to `.owner-chef-state` unless `--state <path>` is passed.
+The console uses natural-language prompts to propose registered tool calls, not arbitrary shell commands. Use `./blusil shell` to specify console mode explicitly, or `./blusil ui` for the legacy numbered menu. State defaults to `.owner-chef-state` unless `--state <path>` is passed.
 
 <details>
 <summary><strong>Banner & Optional Visual Modes (cauldron, split, video)</strong></summary>
 
 #### Terminal Banners
 - Default macOS Terminal view is minimal text (name, mode, quick commands).
+- Active console work uses an integrated card board: an orbit for planning, graph-flow packets for running cards, and a rotating radar sweep for verification. Only independently verified results show 100%. Reduced motion, narrow terminals, redirected output and nested multiplexers use static output; set `OWNER_CHEF_NO_MOTION=1` to disable animation.
 - Set `OWNER_CHEF_BANNER=cauldron ./blusil` for the animated cauldron banner (`OWNER_CHEF_NO_MOTION=1` disables motion).
 - Direct iTerm2 sessions show the embedded GIF without `imgcat`. Set `OWNER_CHEF_BANNER=minimal ./blusil` to force text mode.
 
@@ -175,3 +177,42 @@ python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 Blue Silence is now distributed as source-available software under the [PolyForm Noncommercial License 1.0.0](LICENSE). Noncommercial use, modifications and redistribution are allowed subject to the license terms. Commercial applications require separate permission from the relevant rights holders unless permitted by those terms (including the specified organization exceptions).
 
 The earlier [AGPL-3.0-only revision](https://github.com/pullyo/blue-silence/tree/4d41664148bb3ada9e02d81f5ec88261e4455d31) remains available under its original license; previously granted rights are not revoked. Third-party materials, if any, remain subject to their respective rights and licenses.
+
+## Real HWPX document editing
+
+Separate from the synthetic scheduler, the offline stdlib document command edits whole text runs of an explicitly selected HWPX file.
+
+
+```sh
+./blusil document original.hwpx --list
+./blusil document original.hwpx --replace "old text" "new text" --output-dir ./output
+# Review the returned digest; rerun with identical arguments and --approve <digest>.
+```
+
+The interactive console supports `/document <HWPX> <existing-output-dir>` for natural-language editing with an optional locally configured model. Review all proposed replacements and type YES. Use `/document-exact` for direct editing without a model. Repeat --replace for multiple pairs on the CLI. A fresh directory contains edited.hwpx and verification.json; the source remains unchanged. Verification checks document structure, unchanged package parts, counts and SHA-256. Visual layout and cached preview are not refreshed or verified by the command. Legacy HWP and split text runs remain unsupported. The bounded real document controller is described below.
+
+### Optional local model
+
+For an existing MLX model environment, set the ignored repository-local `.env.document-model.json` to absolute paths `{"python":"/path/to/venv/bin/python","model":"/path/to/local-model"}`. The stdlib core remains dependency-free; the advisory subprocess uses that separate runtime. The model receives at most 8 KB of selected document text and layout hints and can propose up to 8 exact replacements, not paths or commands. `--request "Change the title"` returns a read-only plan; the interactive console applies it only after explicit confirmation. Neither semantic correctness nor OS sandbox isolation is guaranteed.
+
+### Real document job controller
+
+```sh
+./blusil document-job plan original.hwpx --request "Change the title and event schedule" --output-dir ./output
+# Review all cards and the approval value before executing.
+./blusil document-job run <id> --approval <approval> --one-batch
+./blusil document-job status <id>
+./blusil document-job resume <id>
+```
+
+The optional local model proposes up to eight distinct whole-text replacement cards. The existing state lock and SQLite single writer record exact one-use approval, observation hashes, card intents, and independently checked receipts. Up to two workers produce real in-memory HWPX copies per batch; the controller integrates only approved, verified replacements and reopens the final output for structural verification. Safe batch pauses can resume without re-executing completed cards. Unknown in-flight work and stale input fail closed. `document-job cancel <id>` cancels pending or safely paused jobs. Interactive `/document` and `/document-exact` use the same controller; `/document-status` and `/document-resume` expose its state.
+
+This is a restricted real document workflow, not a general autonomous shell, multi-model worker system, or verified OS sandbox. Workers are deterministic tools, not independent LLMs. Repeated original text is replaced everywhere, visual layout and meaning require separate review, and the original synthetic commands plus the legacy direct `document` command remain supported.
+
+### Tools, skills and MCP
+
+Use `./blusil tools list`, `./blusil skills list` and `./blusil mcp list`. Real document and file cards use registered tools; SKILL.md supplies bounded guidance; local MCP calls require exact approval. See [usage and safety boundaries](docs/tool-skill-mcp.md).
+
+### Bounded code and text file work
+
+Use `/agent "example.py" "./output"` with an existing output directory, then describe the change. The model can search a selected UTF-8 file (up to 128 KiB) and propose one exact unique replacement in a new copy. Python syntax is compiled without executing it; JSON syntax is parsed. Other supported formats are checked byte-for-byte only. The original is preserved, each plan requires approval, and the resulting file is rechecked by hash. Multi-file project editing and execution of runtime tests are not implemented. See [file tool details](docs/tool-skill-mcp.md).

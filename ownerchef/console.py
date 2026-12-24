@@ -1,6 +1,7 @@
 """Original interactive presentation; execution remains in the existing controller."""
 import base64
 from collections import deque
+from contextlib import nullcontext
 import json
 import os
 import select
@@ -12,7 +13,7 @@ import unicodedata
 from pathlib import Path
 from uuid import uuid4
 
-from .visual import cauldron, ui
+from .visual import cauldron, ui, route
 from .steering import INCOMPLETE_INPUT, TerminalInput, natural_intent
 
 SPLASH_GIF = Path(__file__).resolve().parent / "assets" / "cauldron.gif"
@@ -26,7 +27,16 @@ COMMANDS = {
     "/resume": (" <작업 ID> [우선 카드]", "중단된 작업 재개", 1, 2),
     "/verify": (" <작업 ID>", "고정 버전 검수", 1, 1),
     "/handoff": (" <작업 ID>", "읽기 전용 인계 JSON", 1, 1),
+    "/agent": (" [파일] [출력폴더]", "로컬 AI 도구 자동 선택", 0, 2),
+    "/agent-next": (" <작업 ID> [파일] [출력폴더]", "이전 결과로 다음 계획", 1, 3),
+    "/agent-status": (" <작업 ID>", "도구 실행·검증 기록", 1, 1),
+    "/document": (" <HWPX> <출력폴더>", "로컬 AI 자연어 문서 편집", 2, 2),
+    "/document-status": (" <작업 ID>", "실제 문서 작업 상태", 1, 1),
+    "/document-resume": (" <작업 ID>", "안전하게 일시 중단된 문서 작업 재개", 1, 1),
+    "/document-exact": (" <HWPX> <출력폴더>", "정확한 텍스트 직접 편집", 2, 2),
     "/context": (" <검색어>", "최근 작업의 컨텍스트 조각 조회", 1, 1),
+    "/replay": ("", "최근 작업 단계 다시 보기 (재실행 없음)", 0, 0),
+    "/timeline": ("", "최근 작업 상태 기록", 0, 0),
     "/help": ("", "명령 보기", 0, 0),
     "/exit": ("", "종료", 0, 0),
 }
@@ -62,8 +72,8 @@ class ConsoleBoard(ui.Board):
         copy = {
             3: self.paint("BLUE SILENCE", "1;37") + "  " + self.paint("v0.1", "33"),
             5: "작업 분배 · 병렬 실행 · 독립 검수",
-            6: self.paint("모의 모드 · 실제 AI 호출 없음", "2"),
-            9: self.paint("Enter", "1;33") + "      데모 시작",
+            6: self.paint("자연어로 작업을 요청하세요", "2"),
+            9: self.paint("/demo", "1;33") + "      모의 실행",
             10: self.paint("/status", "36") + "    작업 목록",
             11: self.paint("/inspect", "36") + "   검수 근거",
             12: self.paint("/help", "36") + "      명령 보기",
@@ -86,42 +96,33 @@ class ConsoleBoard(ui.Board):
             return False
         if len(data) > MAX_SPLASH_BYTES or not data.startswith((b"GIF87a", b"GIF89a")) or not data.endswith(b";"):
             return False
-        self.line(self.paint("  BLUE SILENCE", "1;37") + "  " + self.paint("v0.1", "33") + "   모의 실행 모드")
+        self.line(self.paint("  BLUE SILENCE", "1;37") + "  " + self.paint("v0.1", "33") + "   작업 도구")
         media = base64.b64encode(data).decode("ascii")
         protocol = f"\x1b]1337;File=inline=1;size={len(data)};width=32;height=12;preserveAspectRatio=1:{media}\x07"
         self.line(protocol)
-        self.line("  Enter 데모 시작 · /status 작업 목록 · /inspect 검수 근거")
+        self.line("  자연어로 작업을 요청하세요")
+        self.line("  /demo 모의 실행 · /status 작업 목록 · /inspect 검수 근거")
         self.line("  /help 명령 · /exit 종료")
         return True
 
     def text_welcome(self, width):
         title = self.paint("BLUE SILENCE", "1;37") + "  " + self.paint("v0.1", "2")
-        badge = self.paint("DEMO", "33")
         if width < 52:
             self.line("  " + title)
-            self.line("  " + badge + " · 모의 작업")
-            self.line("  " + self.paint("Enter", "1;96") + " 데모 시작")
+            self.line("  자연어로 작업을 요청하세요.")
+            self.line("  /demo 모의 실행 · /help")
             self.line("  /status 작업  /inspect 검수")
-            self.line("  /help 명령    /exit 종료")
             return
-
-        # A small dependency mark: two workers converge into one verified result.
         for mark, label in (
             ("●──┐   ", title),
             ("   ├─◆ ", "병렬 작업 → 독립 검수"),
-            ("●──┘   ", badge + "  모의 작업 · 실제 AI 호출 없음"),
+            ("●──┘   ", "자연어로 작업을 요청하세요."),
         ):
             self.line("  " + self.paint(mark, "96") + "  " + label)
         self.line()
-        enter = self.paint("Enter", "1;96") + "  데모 시작"
-        status = self.paint("/status", "36") + "  작업 목록"
-        inspect = self.paint("/inspect", "36") + "  검수 근거"
-        if width >= 76:
-            self.line("  " + "     ".join((enter, status, inspect)))
-        else:
-            self.line("  " + enter)
-            self.line("  " + status + "     " + inspect)
-        self.line(self.paint("  /help  명령    /exit  종료", "2"))
+        self.line("  " + self.paint("/agent", "36") + "  파일·도구 작업   "
+                  + self.paint("/demo", "2") + "  모의 실행")
+        self.line(self.paint("  /status  작업 목록   /inspect  상세   /help  도움말", "2"))
 
     def welcome(self):
         width, height = shutil.get_terminal_size((80, 24))
@@ -205,20 +206,25 @@ class ConsoleBoard(ui.Board):
             entries.append(f"{label} [{state}]")
         row = "  " + "  │  ".join(entries)
         cols = shutil.get_terminal_size((80, 24)).columns
-        # One redrawable row. Narrow terminals and pipes get readable scrollback.
-        if getattr(self, "live", False) and self.color and cell_width(row) < cols:
-            if self.active_line:
-                sys.stdout.write("\r\x1b[2K")
-            sys.stdout.write(row)
-            sys.stdout.flush()
-            self.active_line = True
-        elif cell_width(row) < cols:
-            self.line(row)
-        else:
-            for entry in entries:
-                self.line("  " + entry)
+        motion = getattr(self, "motion", None)
+        with motion.lock if motion is not None else nullcontext():
+            # One redrawable row. Narrow terminals and pipes get readable scrollback.
+            if getattr(self, "live", False) and self.color and not self.motion.active and cell_width(row) < cols:
+                if self.active_line:
+                    sys.stdout.write("\r\x1b[2K")
+                sys.stdout.write(row)
+                sys.stdout.flush()
+                self.active_line = True
+            elif cell_width(row) < cols:
+                self.line(row)
+            else:
+                for entry in entries:
+                    self.line("  " + entry)
 
     def event(self, kind, payload):
+        motion = getattr(self, "motion", None)
+        if motion is not None and motion.event(kind, payload):
+            return
         if kind == "plan":
             cards, done = payload
             self.card_states = {c["id"]: "통합" if c["id"] in done else "대기" for c in cards}
@@ -250,16 +256,71 @@ class ConsoleBoard(ui.Board):
             super().event(kind, payload)
 
     def render(self, result):
+        """Concise ordinary result; raw evidence remains available via /inspect."""
         self.card_states = None
-        super().render(result)
-        if isinstance(result, dict):
-            self.paused_job = result["id"] if result["status"] == "PAUSED" else None
-        if isinstance(result, dict) and "changed_files" in result:
-            if result["changed_files"] and result["status"] in {"VERIFIED", "READY_TO_VERIFY"}:
-                self.line("  변경: " + ", ".join(map(ui.visible, result["changed_files"])))
-            if result["verification"]:
-                self.line("  ✓ 독립 검수 [" + ui.visible(result["verification"]["verifier"]) + "]")
-            self.line("  자세히: /inspect " + ui.visible(result["id"]))
+        if isinstance(result, list):
+            if not result:
+                self.line("  아직 작업이 없어요.")
+            for item in result:
+                state = item["status"]
+                self.line("  " + ui.visible(item["id"]) + "  |  "
+                          + ui.visible(ui.STATE.get(state,state)) + " (" + ui.visible(state) + ")")
+            return
+        state = result["status"]
+        self.paused_job = result["id"] if state == "PAUSED" else None
+        proved = state == "VERIFIED" and bool(result.get("verification"))
+        tone = "32" if proved else "31" if state in {"BLOCKED","FAILED","REJECTED"} else "33"
+        self.line()
+        goals = result.get("goals") or []
+        if goals:
+            cols = shutil.get_terminal_size((80,24)).columns
+            target = route.clip(goals[0],max(1,cols-5))
+            if len(goals)>1:
+                target = route.clip(target,max(1,cols-15)) + f" 외 {len(goals)-1}개"
+            self.line("  " + self.paint(target,"1;37"))
+        self.line("  " + self.paint(("✓ " if proved else "◇ ") +
+                  ui.visible(ui.STATE.get(state,state)) + " (" + ui.visible(state) + ")",tone))
+        latest = {a["card"]:a for a in result.get("attempt_log",[])}
+        cards = {c["id"]:c["status"] for c in (result.get("resume_block") or {}).get("cards",[])}
+        for key, attempt in latest.items():
+            cards.setdefault(key, "PROPOSED" if attempt["outcome"]=="PROPOSED" else attempt["outcome"])
+        # Per-card labels are derived from the durable result, not the animation.
+        self.line(self.paint(f"  모의 작업 · 실제 AI 호출 없음 · 카드 {len(cards)}개","2"))
+        for i,(key,card_state) in enumerate(cards.items()):
+            mark = "✓" if proved and card_state=="VERIFIED" else "◇" if card_state in {"PROPOSED","VERIFIED"} else "!" if card_state in {"BLOCKED","REJECTED","FAILED","NO_RECEIPT"} else "○"
+            suffix = "" if mark=="✓" else "  ·  " + ui.visible(ui.STATE.get(card_state,card_state))
+            branch = "└─" if i==len(cards)-1 else "├─"
+            self.line("  " + branch + " " + self.paint(mark,"32" if mark=="✓" else "31" if mark=="!" else "2")
+                      + " " + ui.visible(ui.LABEL.get(key,key)) + suffix)
+        changed = result.get("changed_files",[])
+        if changed and state in {"VERIFIED","READY_TO_VERIFY"}:
+            self.line("  변경 파일 " + self.paint(str(len(changed))+"개","36")
+                      + "  ·  " + ", ".join(map(ui.visible,changed)))
+        if result.get("reason"):
+            self.line("  ! " + ui.visible(ui.REASONS.get(result["reason"],result["reason"])))
+        quality = result.get("quality") or {}
+        if quality.get("penalty_points"):
+            self.line("  품질 벌점: " + str(quality["penalty_points"]) + "점")
+        self.line(self.paint("  자세히: /inspect " + ui.visible(result["id"]),"2"))
+
+    def review_motion(self, automatic=True):
+        review = self.motion.review
+        if review is None or not review.frames:
+            if not automatic:
+                self.line("  아직 기록된 작업이 없어요.")
+            return
+        if automatic and self.deferred_inputs:
+            return
+        review.play(automatic=automatic)
+
+    def render_document(self, result):
+        cols = shutil.get_terminal_size((80,24)).columns
+        for line in route.document_rows(result, cols, color=self.color):
+            self.line(line)
+        if result.get("verification"):
+            proof = result["verification"]
+            self.line("  산출물: " + ui.visible(proof["document"]))
+            self.line("  검수 기록: " + ui.visible(proof["receipt"]))
 
     def render_evidence(self, result):
         self.card_states = None
@@ -294,12 +355,116 @@ class ConsoleBoard(ui.Board):
 
 def demo(state, board):
     # Fresh fixture ID each time, with ordinary persisted status and receipt.
+    board.line("  모의 실행 · 실제 AI 호출 없음")
     with tempfile.TemporaryDirectory(prefix="ownerchef-demo-") as folder:
         spec = Path(folder) / "demo.json"
         data = json.loads(ui.DEMO.read_text(encoding="utf-8"))
         data["id"] = "settings-" + uuid4().hex[:12]
         spec.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         ui.action(state, board, "start", spec)
+
+def agent_result(board, result, *, preview=False, detail=False):
+    if result.get("status") == "CLARIFY":
+        board.line("  추가 확인: " + ui.visible(result["question"]))
+        return
+    board.line("  blusil / AGENT  ·  " + ui.visible(result["status"]))
+    board.line("  작업 ID: " + ui.visible(result["id"]))
+    if result.get("source"):
+        board.line("  대상 파일: " + ui.visible(result["source"]))
+    if result.get("output"):
+        board.line("  출력 폴더: " + ui.visible(result["output"]))
+    if result.get("skill"):
+        board.line("  스킬: " + ui.visible(result["skill"]["name"]))
+    if not preview and not detail:
+        for line in route.agent_rows(result,shutil.get_terminal_size((80,24)).columns,color=board.color)[1:]:
+            board.line(line)
+        board.line("  결과")
+        for step in result["steps"]:
+            receipt=step.get("receipt") or {}
+            data=receipt.get("result")
+            if isinstance(data,dict) and "structuredContent" in data:
+                data=data["structuredContent"]
+            if step["status"]=="VERIFIED" and step["tool"]=="mcp.builtin.text.sha256" and isinstance(data,dict):
+                board.line("    SHA-256  "+ui.visible(data.get("sha256","")))
+            elif step["tool"]=="file.replace" and step["status"]=="VERIFIED" and isinstance(data,dict):
+                board.line("    원본 유지 · 수정 사본: "+ui.visible(data["artifact"]))
+                board.line("    구문 검사: "+ui.visible(data["syntax"])+" · 코드 실행 안 함")
+            elif step["tool"]=="file.search" and step["status"]=="COMPLETED_READ_ONLY" and isinstance(data,dict):
+                board.line(f"    검색 결과 {data['matched_lines']}줄")
+                for hit in data["matches"][:3]:
+                    board.line(f"    {hit['line']}행 · "+ui.visible(hit["snippet"]))
+            elif step["tool"]=="document.search" and step["status"]=="COMPLETED_READ_ONLY" and isinstance(data,dict):
+                board.line(f"    검색 결과 {data['matched_segments']}개 · 반환 {len(data['matches'])}개")
+                for hit in data["matches"][:3]:
+                    board.line(f"    문단 {hit['paragraph']} · "+ui.visible(hit["snippet"]))
+                if len(data["matches"])>3:
+                    board.line("    반환된 나머지 결과는 상세 보기에서 확인하세요.")
+                if data["omitted"]:
+                    board.line(f"    {data['omitted']}개 생략 · 검색어를 좁혀 다시 검색할 수 있어요.")
+            elif step["status"] in {"COMPLETED_READ_ONLY","COMPLETED_UNVERIFIED"} and data is not None:
+                short=ui.visible(json.dumps(data,ensure_ascii=False))
+                board.line("    "+ui.visible(route.agent_label(step["tool"]))+": "+short[:240]+("…" if len(short)>240 else ""))
+        board.line("  자세히: /agent-status "+ui.visible(result["id"])+"  ·  /timeline  ·  /replay")
+    for i,step in enumerate(result["steps"] if preview or detail else []):
+        marker="╰" if i==len(result["steps"])-1 else "├"
+        board.line("  "+marker+"─ "+ui.visible(route.agent_label(step["tool"]) if preview else step["tool"])+" ["+ui.visible(step["status"])+"]")
+        if preview and route.agent_label(step["tool"]) != step["tool"]:
+            board.line("     도구: "+ui.visible(step["tool"]))
+        if preview:
+            board.line("     "+ui.visible(json.dumps(step["arguments"],ensure_ascii=False)))
+        elif step.get("receipt"):
+            receipt=step["receipt"]
+            data=receipt.get("result")
+            if isinstance(data,dict) and "structuredContent" in data:
+                data=data["structuredContent"]
+            if data is not None:
+                board.line("     "+ui.visible(json.dumps(data,ensure_ascii=False)))
+    if result.get("reason"):
+        board.line("  ! "+ui.visible(result["reason"]))
+    if result.get("verification"):
+        proof=result["verification"]
+        board.line("  구조 검수: "+ui.visible(proof["status"]))
+        board.line("  산출물: "+ui.visible(proof["document"]))
+        board.line("  시각적 조판은 별도 확인 필요")
+
+
+def agent_request(board, state, request, *, source=None, output=None, parent_id=None):
+    from .agent_runtime import AgentController, build_plan
+    from .store import state_root, locked, connect
+    board.line("  로컬 AI · 등록 도구 및 정확한 인자 선택 중 (아직 실행하지 않음)")
+    try:
+        prior=None
+        if parent_id:
+            existing_root=state_root(state,create=False)
+            with locked(existing_root),connect(existing_root) as db:
+                prior=AgentController(db,existing_root).prior(parent_id)
+        proposal=build_plan(request,source=source,output=output,prior=prior)
+        if proposal.get("status")=="CLARIFY":
+            agent_result(board,proposal)
+            return
+        root=state_root(state)
+        with locked(root),connect(root) as db:
+            plan=AgentController(db,root).persist(proposal)
+        agent_result(board,plan,preview=True)
+        approved=board._read_prompt("  표시된 호출을 한 번 실행하려면 YES: ")
+        if approved!="YES":
+            with locked(root),connect(root) as db:
+                AgentController(db,root).cancel(plan["id"])
+            board.line("  취소: 도구를 실행하지 않았습니다.")
+            return
+        motion=board.motion
+        def event(kind,payload):
+            motion.event(kind,payload)
+        board.line("  승인 확인 · 실제 도구 실행 중")
+        with motion.running("agent"):
+            with locked(root),connect(root) as db:
+                result=AgentController(db,root,progress=event).run(plan["id"],plan["approval"])
+            motion.finish(result)
+        board.review_motion()
+        agent_result(board,result)
+    except (ValueError,OSError) as exc:
+        board.line("  ! "+ui.visible(str(exc)))
+
 
 def main(state):
     board = ConsoleBoard()
@@ -311,8 +476,6 @@ def main(state):
         if raw is None:
             board.line()
             return 0
-        if not raw and first:
-            raw = "/demo"
         first = False
         if not raw:
             continue
@@ -328,6 +491,9 @@ def main(state):
             ui.action(state, board, "resume", board.paused_job, prefer=prefer)
             continue
         raw = {"demo": "/demo", "status": "/status", "help": "/help"}.get(raw, raw)
+        if not raw.startswith("/") and not raw.startswith(("!","$","`","<incomplete input>")):
+            agent_request(board,state,raw)
+            continue
         try:
             command, *args = shlex.split(raw)
         except ValueError:
@@ -345,6 +511,124 @@ def main(state):
         if command == "/help":
             for name, (usage, desc, _, _) in COMMANDS.items():
                 board.line(f"  {name}{usage:<10}  {desc}")
+        elif command == "/agent":
+            request=board._read_prompt("  어떤 작업을 할까요? ")
+            if request is None:
+                return 0
+            agent_request(board,state,request,
+                          source=Path(args[0]).expanduser() if args else None,
+                          output=Path(args[1]).expanduser() if len(args)==2 else None)
+        elif command == "/agent-next":
+            request=board._read_prompt("  이전 결과를 바탕으로 어떤 작업을 할까요? ")
+            if request is None:
+                return 0
+            agent_request(board,state,request,parent_id=args[0],
+                          source=Path(args[1]).expanduser() if len(args)>1 else None,
+                          output=Path(args[2]).expanduser() if len(args)>2 else None)
+        elif command == "/agent-status":
+            from .agent_runtime import AgentController
+            from .store import state_root, locked, connect
+            try:
+                root=state_root(state,create=False)
+                with locked(root),connect(root) as db:
+                    result=AgentController(db,root).status(args[0])
+                agent_result(board,result,detail=True)
+            except (ValueError,OSError) as exc:
+                board.line("  ! "+ui.visible(str(exc)))
+        elif command == "/replay":
+            board.review_motion(automatic=False)
+        elif command == "/timeline":
+            if board.motion.review is None or not board.motion.review.frames:
+                board.line("  아직 기록된 작업이 없어요.")
+            else:
+                for line in board.motion.review.summary():
+                    board.line(ui.visible(line))
+        elif command in {"/document-status", "/document-resume"}:
+            from .document_execution import DocumentController
+            from .store import state_root, locked, connect
+            try:
+                root = state_root(state, create=False)
+                motion = board.motion
+                with locked(root), connect(root) as db:
+                    ctl = DocumentController(db, root, progress=motion.event)
+                    if command == "/document-status":
+                        result = ctl.status(args[0])
+                    else:
+                        with motion.running("document"):
+                            result = ctl.resume(args[0])
+                            motion.finish(result)
+                if command == "/document-resume":
+                    board.review_motion()
+                board.render_document(result)
+            except (ValueError, OSError) as exc:
+                board.line("  ! " + ui.visible(str(exc)))
+        elif command in {"/document", "/document-exact"}:
+            from .real_document import preview
+            from .document_execution import DocumentController
+            from .store import state_root, locked, connect
+            from .visual.loading import LoadingMotion
+            source, output_dir = (Path(a).expanduser() for a in args)
+            if not output_dir.is_dir():
+                board.line("  ! 기존 출력 폴더를 지정하세요.")
+                continue
+            try:
+                skill = None
+                if command == "/document":
+                    from .document_advisor import propose
+                    from .skill_registry import select_skill
+                    skill = select_skill("document")
+                    from .visual.loading import LoadingMotion
+                    request = board._read_prompt("  무엇을 수정할까요? ")
+                    if request is None:
+                        return 0
+                    board.line("  로컬 AI가 수정 계획을 검토하고 있어요.")
+                    motion = LoadingMotion()
+                    with motion.running("document"):
+                        motion.event("plan", ([{"id":"수정 계획","goal":"자연어 요청 해석"}], set()))
+                        plan = propose(source, request, output_dir, skill=skill)
+                    pairs = [(c["before"], c["after"]) for c in plan["changes"]]
+                else:
+                    old = board._read_prompt("  변경 전 전체 텍스트: ")
+                    if old is None:
+                        return 0
+                    new = board._read_prompt("  변경 후 텍스트: ")
+                    if new is None:
+                        return 0
+                    pairs = [(old, new)]
+                    plan = preview(source, pairs, output_dir)
+                root = state_root(state)
+                with locked(root), connect(root) as db:
+                    job = DocumentController(db, root).create(plan, skill=skill)
+                board.line("  작업 ID: " + ui.visible(job["id"]))
+                board.render_document(job)
+                for c in plan["changes"]:
+                    board.line("  " + ui.visible(c["before"]) + " → " + ui.visible(c["after"])
+                               + f" ({c['matches']}곳)")
+                board.line(f"  수정 대상 {plan['matches']}개 · 원본은 보존됩니다.")
+                answer = board._read_prompt("  적용하려면 YES: ")
+                if answer is None:
+                    with locked(root), connect(root) as db:
+                        DocumentController(db, root).cancel(job["id"])
+                    return 0
+                if answer != "YES":
+                    with locked(root), connect(root) as db:
+                        DocumentController(db, root).cancel(job["id"])
+                    board.line("  취소: 문서 변경 없음")
+                    continue
+                motion = board.motion
+                with locked(root), connect(root) as db, motion.running("document"):
+                    result = DocumentController(db, root, progress=motion.event).run(job["id"], job["approval"])
+                    motion.finish(result)
+                board.review_motion()
+                board.render_document(result)
+                if result["status"] != "VERIFIED_STRUCTURE":
+                    board.line("  ! " + ui.visible(result["status"] + ": " + str(result["reason"])))
+                    continue
+                evidence = result["verification"]
+                board.line("  ✓ 구조 검수 통과: " + ui.visible(evidence["document"]))
+                board.line("  시각 조판 및 미리보기 캐시는 별도 확인 필요")
+            except (ValueError, OSError) as exc:
+                board.line("  ! " + ui.visible(str(exc)))
         elif command == "/demo":
             demo(state, board)
         elif command == "/resume" and len(args) == 2:

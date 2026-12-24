@@ -104,11 +104,12 @@ class LogoTests(unittest.TestCase):
                 self.assertNotIn(b"\x1b[18A",output)
                 self.assertNotIn(b"\x1b[21A",output)
 
-    def test_default_apple_terminal_uses_compact_text_and_runs_demo(self):
-        output = start_pty(banner="", commands=b"\n/inspect\n/exit\n")
+    def test_default_apple_terminal_uses_natural_request_first_and_explicit_demo(self):
+        output = start_pty(banner="", commands=b"/demo\n/inspect\n/exit\n")
         startup = output.split("blusil ❯".encode(), 1)[0]
         self.assertIn(b"BLUE SILENCE", startup)
-        self.assertIn(b"DEMO", startup)
+        self.assertIn("자연어".encode(), startup)
+        self.assertIn(b"/demo",startup)
         self.assertIn("●──┐".encode(), startup)
         self.assertIn("병렬 작업 → 독립 검수".encode(), startup)
         self.assertNotIn(b"\x1b[48;2;", startup)
@@ -142,7 +143,8 @@ class LogoTests(unittest.TestCase):
 
     def test_default_terminal_draws_live_board_and_keeps_evidence(self):
         output = start_pty(columns=112, commands=b"/demo\n/inspect\n/exit\n")
-        self.assertIn("저장 로직 [작업 중]  │  설정 화면 [작업 중]".encode(), output)
+        self.assertIn("저장 로직 [작업 중]".encode(), output)
+        self.assertIn("설정 화면 [작업 중]".encode(), output)
         self.assertIn(b"\r\x1b[2K", output)
         self.assertIn("독립 검수 [검사 중]".encode(), output)
         self.assertIn(b"fixture-ready/v1", output)

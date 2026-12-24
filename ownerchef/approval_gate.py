@@ -62,3 +62,20 @@ def notify_lease(run_id, channel_available, state):
     if state in {"BLOCKED", "REJECTED", "FAILED", "VERIFIED", "CANCELLED"}:
         return scope | {"decision": "DENY", "reason": "RUN_ENDED", "state": "CANCELLED"}
     return scope | {"decision": "ASK", "reason": "APPROVAL_REQUIRED", "state": "PENDING"}
+
+
+def review_plan_preview(tree, approved_read_scope, proposal, *, graph=None):
+    """Require human review of a synthetic preview, never authorize execution.
+
+    This is deliberately independent of authorize_action and consumes no token.
+    """
+    from .planning import build_plan_preview
+
+    try:
+        preview = build_plan_preview(tree, approved_read_scope, proposal, graph=graph)
+    except Exception:
+        return {"decision": "DENY", "reason": "INVALID_PLAN_PREVIEW",
+                "execution_authority": False}
+    return {"decision": "REVIEW_REQUIRED", "reason": preview["review_reason"],
+            "plan_digest": digest(preview), "status": preview["status"],
+            "execution_authority": False}
