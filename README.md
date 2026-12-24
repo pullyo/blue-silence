@@ -163,4 +163,4 @@ Formerly Blue Silence (BluSil). The legacy `./blusil` command, `python3 -B -m ow
 
 ## License
 
-Source-available under [PolyForm Noncommercial 1.0.0](LICENSE). Noncommercial use, modification and redistribution are subject to its terms; other commercial uses require separate permission unless permitted by the license. The [earlier AGPL-3.0-only revision](https://github.com/pullyo/kimjang/tree/4d41664148bb3ada9e02d81f5ec88261e4455d31) remains available under its original license. Previously granted rights are not revoked.
+Source-available under [PolyForm Noncommercial 1.0.0](LICENSE). Noncommercial use, modification and redistribution are subject to its terms; other commercial uses require separate permission unless permitted by the license.
