@@ -40,9 +40,7 @@ English · [한국어](README.ko.md)
 The intended workflow revisits only the necessary stage. Repair requires the controller to review scope and approve the action again.
 
 <div align="center">
-  <a href="docs/feedback.en.svg?raw=true"><img src="docs/feedback.en.svg" alt="Selective feedback and verification outcomes" width="780" /></a>
-  <br/>
-  <a href="docs/feedback.en.svg?raw=true">View full-size diagram</a>
+  <img src="docs/feedback.en.svg" alt="Selective feedback and verification outcomes" width="780" />
 </div>
 
 <details>
@@ -51,7 +49,7 @@ The intended workflow revisits only the necessary stage. Repair requires the con
 This is the intended integrated architecture. The status table below distinguishes implemented paths from experimental modules.
 
 <div align="center">
-  <a href="docs/architecture.en.svg?raw=true"><img src="docs/architecture.en.svg" alt="Seven responsibility layers of KIMJANG" width="780" /></a>
+  <img src="docs/architecture.en.svg" alt="Seven responsibility layers of KIMJANG" width="780" />
 </div>
 
 </details>
