@@ -39,20 +39,35 @@ English · [한국어](README.ko.md)
 
 The intended workflow revisits only the necessary stage. Repair requires the controller to review scope and approve the action again.
 
-<div align="center">
-  <img src="docs/feedback.en.svg" alt="Selective feedback and verification outcomes" width="780" />
-</div>
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 26, "rankSpacing": 30, "padding": 10, "useMaxWidth": true}}}%%
+flowchart TB
+    H["Harvest<br/>Gather context"] --> D["Doma<br/>Prepare task plan"]
+    D --> C["Controller<br/>Review and approve"]
+    C --> W["Workers / tools<br/>Execute in scope"]
+    W --> V["Verifier<br/>Check evidence"]
+    V -->|Pass| R["Result"]
+    V -. "Missing context" .-> H
+    V -. "Revise plan" .-> D
+    V -. "Review repair" .-> C
+    V -. "Verified experience" .-> K["Kimchi Master<br/>Experimental memory"]
+    K -. "Future reference" .-> H
+    S["Steering<br/>User intervention"] --> C
+```
 
-<details>
-<summary>Seven responsibility layers</summary>
+### Seven responsibility layers
 
-This is the intended integrated architecture. The status table below distinguishes implemented paths from experimental modules.
+| Layer | Responsibility |
+| --- | --- |
+| 1. Interaction | CLI, natural language, Steering, review and progress |
+| 2. Control plane | Controller, state, approvals, budget, scheduling, pause / resume |
+| 3. Harvest | Map, static relations, source excerpts |
+| 4. Doma | Task cards, scope, dependencies |
+| 5. Execution | Worker, model adapter, registered tools, skills, MCP, receipts |
+| 6. Independent verification | Scope, snapshot, structure, approved test evidence |
+| 7. Shared data and memory | SQLite, facts, progress graph, context archive, traces, 2 KB bookmark; Kimchi Master is experimental |
 
-<div align="center">
-  <img src="docs/architecture.en.svg" alt="Seven responsibility layers of KIMJANG" width="780" />
-</div>
-
-</details>
+### Component status
 
 | Component | Responsibility | Current status |
 | --- | --- | --- |
