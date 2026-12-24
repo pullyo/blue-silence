@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="766" viewBox="0 0 1000 766" role="img" aria-labelledby="title desc">
+<title id="title">KIMJANG layered architecture</title><desc id="desc">Seven responsibility layers. The integrated feedback loop is a design target.</desc>
+<rect width="1000" height="766" rx="24" fill="#F6F4EF"/>
+<rect x="28" y="28" width="944" height="710" rx="18" fill="#FFFFFF" stroke="#DBDED8"/>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR",Arial,sans-serif} .header{font-size:29px;font-weight:750;fill:#19312B} .sub{font-size:15px;fill:#65736A} .label{font-size:19px;font-weight:700;fill:#17342C} .detail{font-size:15px;fill:#46594F} .num{font-size:13px;font-weight:750;fill:#FFFFFF;text-anchor:middle} .note{font-size:13px;fill:#58665E} .gate{font-size:14px;font-weight:650;fill:#835421;text-anchor:middle}</style>
+<text x="55" y="75" class="header">KIMJANG · 계층형 아키텍처</text>
+<text x="56" y="99" class="sub">통합 목표 구조  /  단계별 구현 상태는 아래 표 참조</text>
+<path d="M500 197V215" stroke="#B8C2BA" stroke-width="2" fill="none"/>
+<path d="M500 294V312" stroke="#B8C2BA" stroke-width="2" fill="none"/>
+<path d="M500 505V523" stroke="#B8C2BA" stroke-width="2" fill="none"/>
+<path d="M500 598V616" stroke="#B8C2BA" stroke-width="2" fill="none"/>
+<path d="M500 304H272V312 M500 304H728V312 M272 389V400H728V389" fill="none" stroke="#B8C2BA" stroke-width="2" stroke-linejoin="round"/>
+<rect x="55" y="122" width="890" height="75" rx="12" fill="#F1F5F1" stroke="#D6E0D7" stroke-width="1.4"/>
+<rect x="70" y="137" width="32" height="29" rx="7" fill="#577C62"/>
+<text x="86" y="156" class="num">01</text>
+<text x="114" y="155" class="label">사용자 인터페이스</text>
+<text x="114" y="178" class="detail">CLI · 자연어 · Steering · 승인 / 진행 표시</text>
+<rect x="55" y="215" width="890" height="79" rx="12" fill="#E6EFEA" stroke="#B3CDBB" stroke-width="1.4"/>
+<rect x="70" y="230" width="32" height="29" rx="7" fill="#245B43"/>
+<text x="86" y="249" class="num">02</text>
+<text x="114" y="248" class="label">중앙 제어 계층</text>
+<text x="114" y="271" class="detail">Controller · 상태 · 승인 · 예산 · 배정 · 중단 / 재개</text>
+<rect x="55" y="312" width="433" height="77" rx="12" fill="#F2F7EB" stroke="#D7E5CB" stroke-width="1.4"/>
+<rect x="70" y="327" width="32" height="29" rx="7" fill="#659041"/>
+<text x="86" y="346" class="num">03</text>
+<text x="114" y="345" class="label">Harvest · 탐색</text>
+<text x="114" y="368" class="detail">지도 · 정적 관계 · 원문 발췌</text>
+<rect x="512" y="312" width="433" height="77" rx="12" fill="#FBF2DD" stroke="#EBD9AD" stroke-width="1.4"/>
+<rect x="527" y="327" width="32" height="29" rx="7" fill="#B37B26"/>
+<text x="543" y="346" class="num">04</text>
+<text x="571" y="345" class="label">Doma · 계획</text>
+<text x="571" y="368" class="detail">작업 카드 · 허용 범위 · 의존 관계</text>
+<rect x="55" y="430" width="890" height="75" rx="12" fill="#FCEEE8" stroke="#EDCABA" stroke-width="1.4"/>
+<rect x="70" y="445" width="32" height="29" rx="7" fill="#AE4B32"/>
+<text x="86" y="464" class="num">05</text>
+<text x="114" y="463" class="label">실행 계층</text>
+<text x="114" y="486" class="detail">Worker · 모델 Adapter · 등록 도구 · Skills · MCP · 영수증</text>
+<rect x="55" y="523" width="890" height="75" rx="12" fill="#EDF2F7" stroke="#D3DCE7" stroke-width="1.4"/>
+<rect x="70" y="538" width="32" height="29" rx="7" fill="#496C91"/>
+<text x="86" y="557" class="num">06</text>
+<text x="114" y="556" class="label">독립 검증 계층</text>
+<text x="114" y="579" class="detail">Verifier · 범위 · 스냅샷 · 구조 · 승인된 테스트 증거</text>
+<rect x="55" y="616" width="890" height="85" rx="12" fill="#F3F1EB" stroke="#E0DDD4" stroke-width="1.4"/>
+<rect x="70" y="631" width="32" height="29" rx="7" fill="#777463"/>
+<text x="86" y="650" class="num">07</text>
+<text x="114" y="649" class="label">공통 데이터 · 기억 계층</text>
+<text x="114" y="672" class="detail">SQLite · 사실 / 진행 그래프 · 문맥 보관함 · Trace · 2KB 책갈피</text>
+<rect x="288" y="401" width="424" height="24" rx="12" fill="#FFF6DF" stroke="#E7D5AE"/>
+<text x="500" y="418" class="gate">제어기가 승인한 범위에서만 실행</text>
+<text x="114" y="685" class="note">Kimchi Master — 본체 미연결 실험 모듈</text>
+<text x="500" y="722" class="note" text-anchor="middle">계층은 책임을 분리하며, 고정된 실행 순서를 강제하지 않습니다.</text>
+</svg>

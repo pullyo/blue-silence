@@ -21,7 +21,7 @@
 
 ## 왜 김장인가요?
 
-김장은 여러 사람이 재료를 수확하고, 손질할 일을 나누고, 함께 김치를 담근 뒤 간을 확인하는 과정입니다. KIMJANG은 이런 협업을 AI 에이전트의 작업 구조에 적용합니다. 각 단계의 책임은 분리하며, AI가 완료했다고 말하는 대신 실제 증거로 완료를 판단합니다.
+*KIMJANG은 여럿이 함께 김치를 담그는 한국의 공동체 문화인 김장에서 이름을 따왔습니다. 김장에서는 재료를 정성껏 준비하고, 일을 나누고, 간을 보고 확인한 뒤 결과를 함께 나눕니다. KIMJANG은 그 정신을 소프트웨어에 담았습니다. 작업은 분리된 작업 공간에서 병렬로 진행되며, 결과는 독립적인 검수를 거쳐 받아들여집니다.*
 
 - **가벼운 오프라인 코어:** Python 표준 라이브러리, SQLite, 로컬 Git만으로 합성 실행이 가능합니다.
 - **통제된 실행:** 명시적인 파일 범위, 1회성 승인, 실행 의도와 영수증 기록, 불확실한 상태의 재개 차단.
@@ -33,22 +33,25 @@
 
 ## 구조
 
-아래는 목표 통합 구조입니다. 모든 분기가 모든 실제 실행 경로에 연결된 것은 아닙니다.
+### 7개 책임 계층
 
-```mermaid
-flowchart LR
-    H["Harvest<br/>수확 · 정보 탐색"] --> D["Doma<br/>도마 · 작업 분해"]
-    D --> C["Controller<br/>김장 반장 · 승인 및 배정"]
-    C --> W["Workers / Tools<br/>김치 담그기 · 실행"]
-    W --> V["Verifier<br/>간 보기 · 독립 검수"]
-    V -->|통과| R["완료"]
-    V -. "정보 부족" .-> H
-    V -. "계획 수정" .-> D
-    V -. "재작업 검토" .-> C
-    V -. "검증된 경험" .-> K["Kimchi Master<br/>김치 장인 · 실험적 기억"]
-    K -. "다음 작업 참고" .-> H
-    S["Steering<br/>사용자 개입"] --> C
-```
+KIMJANG의 통합 목표 아키텍처입니다. 구현된 개별 경로와 미연결 실험 모듈은 아래 표에서 구분합니다.
+
+<div align="center">
+  <a href="docs/architecture.ko.svg"><img src="docs/architecture.ko.svg" alt="KIMJANG의 7개 책임 계층" width="860" /></a>
+</div>
+
+### 선택적 순환
+
+**수확 → 도마 → 승인·배정 → 실행 → 독립 검수 → 완료**
+
+검수 결과에 따라 필요한 단계만 다시 검토하는 목표 흐름입니다. 재작업은 제어기의 새 범위 확인과 승인 없이 실행하지 않습니다.
+
+<div align="center">
+  <a href="docs/feedback.ko.svg"><img src="docs/feedback.ko.svg" alt="선택적 순환 및 검수 결과별 다음 행동" width="760" /></a>
+  <br/>
+  <a href="docs/feedback.ko.svg">원본 크기로 보기</a>
+</div>
 
 | 구성 | 역할 | 현재 상태 |
 | --- | --- | --- |
@@ -60,7 +63,7 @@ flowchart LR
 | **Steering** | 안전한 경계에서 중단·재개·취소 | 부분 구현; 실시간 모델 중단 미지원 |
 | **Kimchi Master** | 검증된 기억의 심사·재사용·폐기 | 독립 실험 단계; 본체 미연결 |
 
-실선은 구성의 책임, 점선은 향후 통합하고자 하는 선택적 순환을 나타냅니다. [통합 설계](docs/kimjang-design-v02.md) · [수확 설계](docs/cake-architecture.md) · [도마 설계](docs/dynamic-planning.md) · [기억 설계](docs/kimchi-master.md).
+위 그림의 점선은 통합 목표를 나타냅니다. 실제 작업 유형별로 지원 범위가 다르며 Kimchi Master는 본체와 연결되지 않았습니다. [통합 설계](docs/kimjang-design-v02.md) · [수확 설계](docs/cake-architecture.md) · [도마 설계](docs/dynamic-planning.md) · [기억 설계](docs/kimchi-master.md).
 
 ## 시작하기
 
