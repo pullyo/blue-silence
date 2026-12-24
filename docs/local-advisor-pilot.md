@@ -4,7 +4,7 @@ Status: **research-only**, synthetic task-intent labels. No real job inputs, fil
 tool execution, model-to-controller dispatch, remote API, or OS sandbox claim.
 The core `ownerchef/advisor.py` is a pure standard-library interface. The research driver
 uses an already installed local Qwen model through the existing MLX environment outside
-the BluSil runtime. Neither its results nor its input text grants execution authority.
+the KIMJANG runtime. Neither its results nor its input text grants execution authority.
 
 ## Fixed pilot
 
@@ -34,7 +34,7 @@ not evidence of general coding performance, statistical significance or real-wor
 
 ## Reproduce (existing Mac research environment)
 
-The separate `intent_advisor_trial.py` driver and raw results are not included in the public BluSil repository, so this is not a self-contained public reproduction. In the existing Mac research environment, run that driver with an unused output filename
+The separate `intent_advisor_trial.py` driver and raw results are not included in the public KIMJANG repository, so this is not a self-contained public reproduction. In the existing Mac research environment, run that driver with an unused output filename
 and the already installed Qwen 4B model. No install or download is required on that
 machine. The core package does not import MLX. Use the normal project unittest command
 to check the interface and existing synthetic invariants.
