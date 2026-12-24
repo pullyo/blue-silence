@@ -39,20 +39,35 @@
 
 검수 결과에 따라 필요한 단계만 다시 검토하는 목표 흐름입니다. 재작업은 제어기의 새 범위 확인과 승인 없이 실행하지 않습니다.
 
-<div align="center">
-  <img src="docs/feedback.ko.svg" alt="선택적 순환 및 검수 결과별 다음 행동" width="780" />
-</div>
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 26, "rankSpacing": 30, "padding": 10, "useMaxWidth": true}}}%%
+flowchart TB
+    H["Harvest<br/>수확 · 정보 탐색"] --> D["Doma<br/>도마 · 작업 분해"]
+    D --> C["Controller<br/>김장 반장 · 승인 및 배정"]
+    C --> W["Workers / Tools<br/>김치 담그기 · 실행"]
+    W --> V["Verifier<br/>간 보기 · 독립 검수"]
+    V -->|통과| R["완료"]
+    V -. "정보 부족" .-> H
+    V -. "계획 수정" .-> D
+    V -. "재작업 검토" .-> C
+    V -. "검증된 경험" .-> K["Kimchi Master<br/>김치 장인 · 실험적 기억"]
+    K -. "다음 작업 참고" .-> H
+    S["Steering<br/>사용자 개입"] --> C
+```
 
-<details>
-<summary>7개 책임 계층</summary>
+### 7개 책임 계층
 
-KIMJANG의 통합 목표 아키텍처입니다. 구현된 개별 경로와 미연결 실험 모듈은 아래 표에서 구분합니다.
+| 계층 | 역할 |
+| --- | --- |
+| 1. 사용자 인터페이스 | CLI, 자연어, Steering, 승인·진행 표시 |
+| 2. 중앙 제어 | Controller, 상태, 승인, 예산, 배정, 중단·재개 |
+| 3. Harvest | 지도, 정적 관계, 원문 발췌 |
+| 4. Doma | 작업 카드, 범위, 의존 관계 |
+| 5. 실행 | Worker, 모델 어댑터, 등록 도구, 스킬, MCP, 영수증 |
+| 6. 독립 검수 | 범위, 스냅샷, 구조, 승인된 테스트 증거 |
+| 7. 공통 데이터·기억 | SQLite, 사실, 진행 그래프, 문맥 보관함, Trace, 2KB 책갈피; Kimchi Master는 실험 단계 |
 
-<div align="center">
-  <img src="docs/architecture.ko.svg" alt="KIMJANG의 7개 책임 계층" width="780" />
-</div>
-
-</details>
+### 구성별 구현 상태
 
 | 구성 | 역할 | 현재 상태 |
 | --- | --- | --- |
