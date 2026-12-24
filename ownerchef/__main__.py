@@ -10,7 +10,7 @@ from .store import connect, locked, state_root
 from .steering import TerminalPause
 
 def main(*, default_state=".owner-chef-state"):
-    parser = argparse.ArgumentParser(prog="blusil", description="Blue Silence: synthetic-only task harness")
+    parser = argparse.ArgumentParser(prog="blusil", description="Blue Silence: synthetic task harness and explicit HWPX document editing")
     parser.add_argument("--state", default=default_state)
     sub = parser.add_subparsers(dest="command")
     start = sub.add_parser("start")
@@ -53,7 +53,59 @@ def main(*, default_state=".owner-chef-state"):
     full = sub.add_parser("video", help="play the local video alone in the whole terminal")
     full.add_argument("--video")
     full.add_argument("--fit",action="store_true",help="show all of the image with black margins")
+    from . import real_document, document_execution, tool_registry, skill_registry, mcp_bridge, agent_runtime
+    agent_runtime.configure(sub.add_parser("agent", help="select and execute explicitly approved bounded tool plans"))
+    mcp_bridge.configure(sub.add_parser("mcp", help="discover and explicitly approve local MCP tools"))
+    skill_registry.configure(sub.add_parser("skills", help="list and inspect bounded skills"))
+    tool_registry.configure(sub.add_parser("tools", help="list and inspect registered tools"))
+    document_execution.configure(sub.add_parser("document-job", help="plan, approve, resume and verify real HWPX cards"))
+    real_document.configure(sub.add_parser("document", help="preview or edit a real HWPX copy"))
     args = parser.parse_args()
+    if args.command == "agent":
+        try:
+            result=agent_runtime.cli(args)
+            print(json.dumps(result,ensure_ascii=False,indent=2))
+            return 2 if result.get("status")=="BLOCKED" else 0
+        except (ValueError,OSError,sqlite3.Error) as exc:
+            print(json.dumps({"error":str(exc)},ensure_ascii=False),file=sys.stderr)
+            return 2
+    if args.command == "mcp":
+        try:
+            result = mcp_bridge.cli(args)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 2 if result.get("status") == "BLOCKED" else 0
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+            return 2
+    if args.command == "skills":
+        try:
+            print(json.dumps(skill_registry.cli(args), ensure_ascii=False, indent=2))
+            return 0
+        except (ValueError, OSError) as exc:
+            print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+            return 2
+    if args.command == "tools":
+        try:
+            print(json.dumps(tool_registry.cli(args), ensure_ascii=False, indent=2))
+            return 0
+        except (ValueError, OSError) as exc:
+            print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+            return 2
+    if args.command == "document-job":
+        try:
+            result = document_execution.cli(args)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 2 if result["status"] == "BLOCKED" else 0
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+            return 2
+    if args.command == "document":
+        try:
+            print(json.dumps(real_document.run(args), ensure_ascii=False, indent=2))
+            return 0
+        except (ValueError, OSError) as exc:
+            print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+            return 2
     if args.command == "video":
         from .visual import fullvideo
 

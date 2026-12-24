@@ -1,4 +1,5 @@
 """Human-facing terminal menu and progress; controller remains the source of truth."""
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -12,9 +13,10 @@ from .. import handoff
 from ..controller import Controller
 from ..store import connect, locked, state_root
 from ..steering import TerminalPause
+from .loading import LoadingMotion
 
 LABEL = {"storage":"저장 로직", "screen":"설정 화면", "summary":"통합 요약"}
-STATE = {"QUEUED":"대기", "RUNNING":"작업 중", "PAUSED":"일시 중지", "READY_TO_VERIFY":"검수 대기",
+STATE = {"QUEUED":"대기", "RUNNING":"작업 중", "PAUSED":"일시 중지", "WAITING_APPROVAL":"승인 대기", "READY_TO_VERIFY":"검수 대기",
          "VERIFIED":"검수 통과", "BLOCKED":"중단", "REJECTED":"변경 거부", "FAILED":"검수 실패"}
 REASONS = {"OPERATOR_PAUSED":"사용자 요청으로 안전한 배치 경계에서 멈췄어요.","unfinished execution intent; no automatic replay":"이전 실행 결과가 불명확해 다시 실행하지 않았어요.",
            "verification failed after one repair":"한 번 재시도했지만 검수를 통과하지 못했어요.",
@@ -31,25 +33,30 @@ class Board:
         self.live = sys.stdout.isatty() and os.environ.get("TERM") not in (None,"dumb")
         self.color = self.live and "NO_COLOR" not in os.environ
         self.active_line = False
+        self.motion = LoadingMotion()
 
     def line(self, text=""):
-        if self.active_line:
-            print("\r\x1b[2K",end="",flush=True)
-            self.active_line = False
-        print(text,flush=True)
+        with self.motion.lock:
+            if self.active_line:
+                print("\r\x1b[2K",end="",flush=True)
+                self.active_line = False
+            print(text,flush=True)
 
     def progress(self, text):
-        # A real progress event replaces just one line. No artificial delay.
-        cols = shutil.get_terminal_size((80,24)).columns
-        if self.live and 2 * len(text) < cols and "NO_COLOR" not in os.environ:
-            if self.active_line:
-                print("\r\x1b[2K",end="")
-            print(text,end="",flush=True)
-            self.active_line = True
-        else:
-            self.line(text)
+        # Keep the work/input region append-only while the footer animates.
+        with self.motion.lock:
+            cols = shutil.get_terminal_size((80,24)).columns
+            if self.live and not self.motion.active and 2 * len(text) < cols and "NO_COLOR" not in os.environ:
+                if self.active_line:
+                    print("\r\x1b[2K",end="")
+                print(text,end="",flush=True)
+                self.active_line = True
+            else:
+                self.line(text)
 
     def event(self, kind, payload):
+        if self.motion.event(kind, payload):
+            return
         if kind == "batch":
             names = " · ".join(LABEL.get(k,k) for k in payload)
             self.progress(("◉ 동시 작업: " if len(payload) > 1 else "◉ 작업 중: ") + names)
@@ -85,6 +92,8 @@ class Board:
                 text = STATE.get(state,"실행 기록 확인 필요")
                 mark = "!"
             self.line(f"  {mark} {LABEL.get(key,key)}   {text} · 시도 {item['attempt']}")
+        if status == "VERIFIED" and result["verification"] and getattr(self, "live", False):
+            self.line("  ✓ 100% 검수 통과")
         if result["verification"]:
             self.line(f"  ✓ 최종 검수 · 스냅샷 {result['snapshot_hash'][:12]}")
         if result["reason"]:
@@ -169,8 +178,15 @@ def action(state, board, command, arg, *, prefer=None):
             return 0
         if command == "start" and isinstance(arg,str):
             arg = Path(arg).expanduser()
-        result = (invoke(state,board,command,arg,prefer=prefer) if prefer is not None
-                  else invoke(state,board,command,arg))
+        motion = getattr(board, "motion", None)
+        with motion.running(command) if motion is not None else nullcontext():
+            result = (invoke(state,board,command,arg,prefer=prefer) if prefer is not None
+                      else invoke(state,board,command,arg))
+            if motion is not None:
+                motion.finish(result)
+        # Replay only after the controller lock and live region are released.
+        if command in {"start","resume","verify"} and hasattr(board,"review_motion"):
+            board.review_motion()
         if command == "inspect":
             board.render_evidence(result)
         else:

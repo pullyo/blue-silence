@@ -45,7 +45,7 @@ flowchart LR
 
 ## 요구사항과 호환성
 
-Python 3.11+와 로컬 Git이 필요합니다. 대상 플랫폼은 macOS와 Linux(POSIX)이며 Windows에서는 WSL2를 사용하세요(`fcntl.flock` 사용). 최신 수정본의 Ubuntu/macOS 원격 CI 통과는 아직 확인하지 않았습니다. CLI는 `blusil`, 내부 패키지 `ownerchef`와 `.owner-chef-state`는 기존 상태 호환성을 위해 유지합니다.
+Python 3.11+와 로컬 Git이 필요합니다. 대상 플랫폼은 macOS와 Linux(POSIX)이며 Windows에서는 WSL2를 사용하세요(`fcntl.flock` 사용). 공개 커밋 e85f229의 Ubuntu/macOS와 Python 3.11/3.14 네 환경에서 각각 155개 테스트를 통과했습니다. [CI·PTY 검증 근거](docs/ci-validation.md)를 참고하세요. 최신 작업본은 별도 검증이 필요합니다. CLI는 `blusil`, 내부 패키지 `ownerchef`와 `.owner-chef-state`는 기존 상태 호환성을 위해 유지합니다.
 
 ## 추가된 핵심 기능
 
@@ -57,13 +57,14 @@ Python 3.11+와 로컬 Git이 필요합니다. 대상 플랫폼은 macOS와 Linu
 - **Steering(제어):** 안전한 배치 경계에서 멈추고 실행 가능한 기존 카드의 우선순위를 조정합니다. 실제 LLM 생성 중단은 미구현입니다.
 - 선택적 시각화 모듈 분리 및 기존 import 호환성 유지.
 
-위 구현 기능은 로컬 합성 데모입니다. Cake의 합성 연동만으로 실제 모델 토큰 절감이나 임의 프로젝트 탐색 성능을 입증하지는 않습니다. 자세한 명령과 동작 범위는 [전체 한국어 사용 가이드](docs/guide.ko.md)를 참고하세요. 실제 모델 실행·외부 하네스 연동과 OS 격리는 아직 검증하지 않았습니다.
+위 구현 기능은 로컬 합성 데모입니다. Cake의 합성 연동만으로 실제 모델 토큰 절감이나 임의 프로젝트 탐색 성능을 입증하지는 않습니다. 자세한 명령과 동작 범위는 [전체 한국어 사용 가이드](docs/guide.ko.md)를 참고하세요. 별도의 제한된 로컬 모델 파일·문서 작업은 아래에서 설명합니다. 임의 프로젝트 실행·외부 하네스 연동과 OS 격리는 아직 검증하지 않았습니다.
 
-### 설계 및 연구 (런타임 미구현)
+### 미리보기·연구 프로토타입 (런타임 미연결)
 
-- **Kimchi Master(기억):** 증거 기반 기억 숙성·폐기와 버전별 사용자 검토를 다루는 [설계안](docs/kimchi-master.md).
-- **동적 계획:** 제한된 읽기 전용 계획 미리보기와 합성 스케줄 후보를 다루는 [설계안](docs/dynamic-planning.md).
-- **로컬 Advisor:** 합성 의도 분류를 대상으로 한 [독립 연구](docs/local-advisor-pilot.md). 자동 배정이나 도구 권한 없음.
+- **Kimchi Master(기억):** 메모리 내 합성 기록·심사·숙성·폐기 및 제한된 조언 회수. 본체 기억 훅 미연결. [설계](docs/kimchi-master.md).
+- **도마 / Dynamic Planning(작업 분해):** 사람이 작성한 합성 카드 제안의 읽기 전용 검증과 사용자 검토 전용 게이트. 자동 배정·실행 미연결. [설계](docs/dynamic-planning.md).
+- **Cake 프리뷰 로더(탐색 입력):** 메모리에서 공급된 원문·해시·별칭 및 미검증 구조 개수의 일관성을 검사. 실제 프로젝트 AST 탐색 및 본체 연결 없음.
+- **로컬 Advisor(의도 보조):** 합성 의도 분류를 대상으로 한 [독립 연구](docs/local-advisor-pilot.md). 자동 배정이나 도구 권한 없음.
 - [v0.2 설계와 검토 우선순위](docs/blusil-design-v02.md): 탐색 바이트, 전달 문맥 바이트, 실제 측정된 모델 토큰·비용을 구분하는 계측을 제안합니다. 모델 절감 효과를 주장하지 않습니다.
 
 ## 빠른 시작
@@ -74,7 +75,7 @@ cd blue-silence
 ./blusil
 ```
 
-`blusil ❯` 프롬프트에서 **Enter**를 누르거나 `/demo`를 입력하면 합성 데모가 실행됩니다. 기존 `python3 -B -m ownerchef` 명령도 그대로 사용할 수 있습니다.
+`blusil ❯` 프롬프트에서 자연어로 작업을 요청하세요. 합성 데모는 `/demo`를 입력할 때만 실행하며 빈 Enter는 아무 작업도 시작하지 않습니다. 기존 `python3 -B -m ownerchef` 명령도 그대로 사용할 수 있습니다.
 
 ### JSON 명령으로 실행
 
@@ -110,7 +111,7 @@ state="$(mktemp -d)/state"
 ```
 
 `blusil ❯`에서 쓸 수 있는 주요 명령:
-- `Enter` 또는 `/demo` — 새 모의 작업 실행
+- `/demo` — 새 모의 작업 실행
 - `/inspect` (또는 `/inspect <작업 ID>`) — 변경 파일, 검수 이름과 종료 코드, 로그, 스냅샷 해시 확인
 - `/status` — 작업 목록과 현황
 - `/start "경로에 공백이 있는 파일.json"` — 직접 작성한 작업 명세 실행
@@ -123,6 +124,7 @@ state="$(mktemp -d)/state"
 
 #### 터미널 배너
 - 맥 기본 터미널의 시작 화면은 그림 없는 텍스트(이름, 모의 모드, 자주 쓰는 명령)가 기본입니다.
+- 콘솔 작업 중 작업 카드에 애니메이션을 직접 표시합니다(계획: 오빗, 실행: 그래프 흐름, 검수: 레이더). 독립 검수를 통과한 결과만 100%를 표시하며 승인 대기나 중단 시 멈춥니다. 작은 창, 출력 리다이렉트, 멀티플렉서, `OWNER_CHEF_NO_MOTION=1`에서는 정적 표시를 사용합니다.
 - `OWNER_CHEF_BANNER=cauldron ./blusil`로 움직이는 가마솥 배너를 켤 수 있습니다(`OWNER_CHEF_NO_MOTION=1`로 정지).
 - iTerm2 직접 세션은 내장 GIF를 표시합니다(`imgcat` 불필요). 텍스트 모드를 쓰려면 `OWNER_CHEF_BANNER=minimal ./blusil`을 실행하세요.
 
@@ -161,3 +163,42 @@ python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 Blue Silence는 앞으로 [PolyForm Noncommercial License 1.0.0](LICENSE)에 따른 소스 공개형 소프트웨어로 배포합니다. 라이선스 조건 내 비상업적 사용·수정·재배포를 허용합니다. 상업적 이용은 라이선스가 허용하는 경우(특정 기관 예외 포함)를 제외하고 해당 권리자의 별도 허가가 필요합니다.
 
 이미 [AGPL-3.0-only로 공개된 버전](https://github.com/pullyo/blue-silence/tree/4d41664148bb3ada9e02d81f5ec88261e4455d31)은 기존 라이선스로 이용할 수 있으며 이전에 부여된 권한을 소급 철회하지 않습니다. 제삼자 자료가 있는 경우 각 권리와 라이선스가 그대로 적용됩니다.
+
+## 실제 HWPX 문서 편집
+
+기존 합성 작업 하네스와 별도로, 사용자가 직접 선택한 HWPX의 전체 텍스트 구간을 실제로 편집할 수 있습니다. 직접 편집은 오프라인이고 외부 패키지는 필요 없습니다. 자연어 계획은 선택적 로컬 MLX 모델 환경을 별도로 사용합니다.
+
+
+```sh
+./blusil document "원본.hwpx" --list
+./blusil document "원본.hwpx" --replace "기존 전체 텍스트" "새 텍스트" --output-dir ./output
+# 위 계획의 digest를 확인하고 같은 인자에 --approve <digest> 추가
+```
+
+대화형 콘솔에서는 `/document <HWPX> <기존 출력폴더>`로 문서를 선택한 다음 한국어 요청을 입력하고, 로컬 AI가 제안한 모든 변경 내용을 확인하여 YES로 적용합니다. `/document-exact`는 모델 없이 직접 편집합니다. CLI에서는 --replace를 반복할 수 있습니다. 새 폴더에 edited.hwpx와 verification.json을 저장하고 원본은 수정하지 않습니다. 구조 검수는 본문과 서식 속성, 수정 건수·SHA-256을 확인합니다. 조판/미리보기 캐시와 구형 HWP, 여러 런에 걸친 텍스트는 아직 지원하지 않습니다. 실제 문서 카드는 아래 제한된 병렬 실행 제어기에 연결됩니다.
+
+### 선택적 로컬 모델 설정
+
+이미 설치된 MLX 모델 환경이 있다면 저장소 루트의 Git 무시 대상 `.env.document-model.json`에 절대 경로 `{"python":"/path/to/venv/bin/python","model":"/path/to/local-model"}`를 지정하세요. 모델에는 선택한 HWPX의 최대 8KB 텍스트와 배치 힌트만 전달되며 최대 8개의 수정 항목을 제안합니다. 모델이 반환한 파일 경로·명령은 허용하지 않습니다. CLI의 `--request "제목을 새 제목으로 바꿔줘"`는 읽기 전용 제안입니다. 대화형 콘솔에서 승인 후 실제 편집합니다. AI 제안 자체의 내용 정확도나 OS 격리를 보장하지 않습니다.
+
+### 실제 문서 작업 제어기
+
+```sh
+./blusil document-job plan "원본.hwpx" --request "제목과 행사 일정을 수정해 줘" --output-dir ./output
+# 반환된 카드와 approval 값을 사람이 확인한 후
+./blusil document-job run <id> --approval <approval> --one-batch
+./blusil document-job status <id>
+./blusil document-job resume <id>
+```
+
+자연어 제안을 최대 8개의 서로 다른 텍스트 교체 카드로 고정하고, 기존 상태 잠금과 SQLite에 작업 및 카드별 실행 의도와 증거를 기록합니다. 한번 승인하면 최대 2개씩 실제 HWPX 사본을 메모리에서 독립 편집하고 검증합니다. 검증한 교체만 통합하고 최종 저장 파일을 다시 열어 구조·해시를 확인합니다. `--one-batch`는 안전한 카드 경계에서 멈추며 `resume`은 완료된 카드를 다시 실행하지 않습니다. 영수증 없는 실행이나 원본 변경은 차단합니다. `document-job cancel <id>`는 미실행 또는 정상 중지된 일을 취소합니다. 콘솔 `/document` 및 `/document-exact`도 동일한 제어기를 사용합니다. `/document-status`, `/document-resume`으로 조회·재개할 수 있습니다.
+
+이 경로는 실제 파일 편집이지만, 모델을 여러 번 호출하는 범용 자율 실행기나 임의 셸 실행, OS 샌드박스가 아닙니다. 모델은 계획만 제안하고 결정적 편집기만 실행합니다. 개별 카드는 동일한 원본의 서로 다른 전체 텍스트 구간을 목표로 하며, 동일한 텍스트가 여러 위치에 있으면 모두 교체합니다. 조판 및 의미 정확도는 사람이 별도 확인해야 합니다. 기존 `start/status/resume/verify` 합성 작업 및 기존 `document` 직접 편집 CLI는 별도 유지합니다.
+
+### 도구·스킬·MCP
+
+`./blusil tools list` / `./blusil skills list` / `./blusil mcp list`를 사용할 수 있습니다. 실제 문서·파일 카드는 등록 도구를 호출하고, SKILL.md는 제한된 참고 지침으로 사용하며, 로컬 MCP는 정확한 호출 승인과 기록을 지원합니다. [세부 사용법 및 안전 경계](docs/tool-skill-mcp.md).
+
+### 제한된 코드·텍스트 파일 작업
+
+`/agent "example.py" "./output"`에서 이미 존재하는 출력 폴더를 지정하고 자연어로 변경을 요청하세요. 선택한 UTF-8 파일(최대 128 KiB)을 검색하고 정확히 한 곳에 일치하는 원문을 수정 사본에 바꿉니다. Python은 코드를 실행하지 않고 구문을 컴파일하며 JSON은 구문을 파싱합니다. 그 외 형식은 바이트 단위 변경만 확인합니다. 원본은 보존하고, 각 계획마다 승인받으며 결과 해시를 재확인합니다. 프로젝트 전체 다중 파일 편집 및 런타임 테스트 실행은 미지원입니다. [파일 도구 상세](docs/tool-skill-mcp.md).
