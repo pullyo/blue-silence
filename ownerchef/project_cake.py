@@ -310,6 +310,10 @@ def configure(parser):
     sub=parser.add_subparsers(dest='project_action',required=True)
     from . import project_work
     project_work.configure(sub)
+    plan=sub.add_parser('plan',help='read-only real-project Doma card proposal')
+    plan.add_argument('root')
+    plan.add_argument('--request',required=True)
+    plan.add_argument('--heuristic',action='store_true',help='lexical suggestions, no local model')
     for kind in ('map','search','read','explore'):
         cmd=sub.add_parser(kind)
         cmd.add_argument('root')
@@ -327,6 +331,9 @@ def cli(args):
     if args.project_action in {'edit-plan','edit-run','test-run','edit-status','edit-cancel','edit-pause','edit-resume'}:
         from . import project_work
         return project_work.cli(args)
+    if args.project_action=='plan':
+        from .project_doma import propose
+        return propose(args.root,args.request,heuristic=args.heuristic)
     if args.project_action=='explore':
         return explore(args.root,args.request)
     p=load_project(args.root)

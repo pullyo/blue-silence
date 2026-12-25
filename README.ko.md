@@ -79,7 +79,7 @@ flowchart TB
 | 구성 | 역할 | 현재 상태 |
 | --- | --- | --- |
 | **Harvest** (기존 Cake) | 제한된 스냅샷에서 필요한 원문 탐색 | 실제 Git 프로젝트 읽기 전용 시범 구현 |
-| **Doma** | 작업 분해, 범위와 의존 관계 계획 | 합성 계획 미리보기 |
+| **Doma** | 작업 분해, 범위와 의존 관계 계획 | 실제 프로젝트 읽기 전용 카드 제안 · 합성 프리뷰 유지 |
 | **Controller** | 승인, 배정, 단일 쓰기 상태 관리, 영수증 | 구현; 작업 유형별 별도 경로 |
 | **Workers / Tools** | 모의 작업 및 제한된 실제 문서·파일 편집 | 정해진 범위에서 구현 |
 | **Verifier** | 스냅샷, 구조 및 별도 승인 테스트 검증 | 각 작업 경로에서 구현 |
@@ -118,6 +118,7 @@ state="$(mktemp -d)/state"
 | HWPX 문서 | `./kimjang document original.hwpx --list` 또는 콘솔 `/document` | 승인된 텍스트를 사본으로 편집; 구조 검증, 의미·조판은 별도 확인 |
 | 코드·텍스트 파일 | 콘솔 `/agent "example.py" "./output"` | 정확히 일치하는 한 구간 수정, 원본 보존, Python/JSON 구문 확인 |
 | 프로젝트 탐색 | `./kimjang project map /path/to/repo` | Git으로 추적되는 UTF-8 원문과 Python 정적 관계, 읽기 전용 |
+| 프로젝트 계획 | `./kimjang project plan /path/to/repo --request "total_price 수정"`; 콘솔 `/project-plan` | 파일·정적 의존 관계·관련 테스트 제안, 범위·수정·테스트 별도 승인 |
 | 프로젝트 수정·테스트 | `./kimjang project --help` | 명시적으로 선택한 최대 4개 파일의 사본 수정; 신뢰한 코드의 고정 unittest만 별도 승인 후 실행 |
 | 도구·스킬·MCP | `./kimjang tools list`, `./kimjang skills list`, `./kimjang mcp list` | 등록 도구, 정확한 호출 승인; 외부 로컬 MCP 결과는 미검증 상태 |
 

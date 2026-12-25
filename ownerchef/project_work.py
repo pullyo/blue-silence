@@ -66,10 +66,12 @@ def _view(row):
             'execution_authority':False,'os_sandbox_verified':False,
             'test_warning':'Only explicitly trusted project code may run; no OS isolation.'}
 
-def create(db,root,output,paths,request,*,infer=None):
+def create(db,root,output,paths,request,*,infer=None,snapshot=None):
     from .agent_runtime import infer_local,parse_selection,_valid_request
     _valid_request(request)
     p=cake.load_project(root)
+    if snapshot is not None and snapshot != p.snapshot_sha256:
+        raise ValueError('STALE_PROJECT_SNAPSHOT')
     output=Path(output).expanduser().resolve(strict=True)
     if not output.is_dir() or output==p.root or p.root in output.parents:
         raise ValueError('select existing output directory outside source project')
@@ -314,6 +316,7 @@ def configure(sub):
     p=sub.add_parser('edit-plan')
     p.add_argument('root'); p.add_argument('--output-dir',required=True)
     p.add_argument('--file',action='append',required=True); p.add_argument('--request',required=True)
+    p.add_argument('--snapshot',help='require the reviewed project snapshot before proposing edits')
     for action in ('edit-run','test-run','edit-status','edit-cancel','edit-pause','edit-resume'):
         p=sub.add_parser(action); p.add_argument('id')
         if action in {'edit-run','test-run'}:
@@ -326,7 +329,7 @@ def cli(args):
     state=state_root(args.state,create=args.project_action=='edit-plan')
     with locked(state),connect(state) as db:
         if args.project_action=='edit-plan':
-            return create(db,args.root,args.output_dir,args.file,args.request)
+            return create(db,args.root,args.output_dir,args.file,args.request,snapshot=args.snapshot)
         if args.project_action=='edit-run':
             return run(db,args.id,args.approval)
         if args.project_action=='test-run':
