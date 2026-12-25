@@ -72,7 +72,7 @@ flowchart TB
 | 4. Doma | Task cards, scope, dependencies |
 | 5. Execution | Worker, model adapter, registered tools, skills, MCP, receipts |
 | 6. Independent verification | Scope, snapshot, structure, approved test evidence |
-| 7. Shared data and memory | SQLite, facts, progress graph, context archive, traces, 2 KB bookmark; Kimchi Master is experimental |
+| 7. Shared data and memory | SQLite, facts, progress graph, context archive, traces, 2 KB bookmark; Kimchi Master is connected in the synthetic lane |
 
 ### Component status
 
@@ -84,9 +84,9 @@ flowchart TB
 | **Workers and tools** | Mock worktree jobs; bounded document/file tools | Implemented within defined scopes |
 | **Verifier** | Snapshot, structural and separately approved test evidence | Implemented within each path |
 | **Steering** | Pause, resume, cancel and safe-boundary intervention | Partial; no live model interrupt |
-| **Kimchi Master** | Review, reuse and retire verified memories | Standalone experiment; not coupled to execution |
+| **Kimchi Master** | Review, reuse and retire verified memories | Synthetic receipt, approval and bounded recall integration |
 
-Dashed feedback arrows describe the integration goal, not a general-purpose autonomous pipeline. Kimchi Master is not connected to production paths. [Design notes](docs/kimjang-design-v02.md) · [Harvest design](docs/cake-architecture.md) · [Doma design](docs/dynamic-planning.md) · [Memory design](docs/kimchi-master.md).
+Dashed feedback arrows describe the integration goal, not a general-purpose autonomous pipeline. Kimchi Master is connected only to the synthetic path, not real model or project workflows. [Design notes](docs/kimjang-design-v02.md) · [Harvest design](docs/cake-architecture.md) · [Doma design](docs/dynamic-planning.md) · [Memory design](docs/kimchi-master.md).
 
 ## Quick start
 
@@ -137,15 +137,17 @@ state="$(mktemp -d)/state"
 
 SQLite retains intent, receipts, progress, and an indexed context archive (FTS5 or LIKE fallback). Synthetic context is capped at 8,000 serialized UTF-8 bytes per call, not measured model tokens. Large results can be stored by reference. Handoff verification checks existing trusted local evidence; it does not authorize execution.
 
+`./kimjang --state "$state" memory list` displays synthetic memory candidates and review history without modifying state. Unapproved memories are never recalled.
+
 ## Validation and limitations
 
 ```sh
 python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 ```
 
-Local validation of the rename: **277 tests passed**, and Ruff passed. See live [GitHub Actions](https://github.com/pullyo/kimjang/actions) for each OS/Python matrix status; [historical CI and PTY evidence](docs/ci-validation.md) is recorded separately. A passed synthetic test is not proof of universal agent reliability.
+Local validation of Kimchi Master integration: **283 tests passed** (Python 3.15.2), and Ruff passed. See live [GitHub Actions](https://github.com/pullyo/kimjang/actions) for each OS/Python matrix status; [historical CI and PTY evidence](docs/ci-validation.md) is recorded separately. A passed synthetic test is not proof of universal agent reliability.
 
-**Still in development:** unified selective recovery across real tool paths, fully dynamic work decomposition, live interruption, durable integrated memory, and OS-level isolation. There is no arbitrary shell execution by the model. Run project tests only in explicitly trusted code; a copied directory is not a security sandbox. No measured general model-token or cost-saving claim is made.
+**Still in development:** unified selective recovery across real tool paths, fully dynamic work decomposition, live interruption, memory in real model and project workflows, and OS-level isolation. There is no arbitrary shell execution by the model. Run project tests only in explicitly trusted code; a copied directory is not a security sandbox. No measured general model-token or cost-saving claim is made.
 
 ## Project layout
 

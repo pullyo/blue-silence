@@ -3,7 +3,7 @@ import json
 import sqlite3
 import sys
 
-from . import checkpoint, console, handoff
+from . import checkpoint, console, handoff, kimchi_runtime
 from .visual import ui
 from .controller import Controller
 from .store import connect, locked, state_root
@@ -61,6 +61,7 @@ def main(*, default_state=".owner-chef-state"):
     tool_registry.configure(sub.add_parser("tools", help="list and inspect registered tools"))
     document_execution.configure(sub.add_parser("document-job", help="plan, approve, resume and verify real HWPX cards"))
     real_document.configure(sub.add_parser("document", help="preview or edit a real HWPX copy"))
+    kimchi_runtime.configure(sub.add_parser("memory", help="review verified advisory memories"))
     args = parser.parse_args()
     if args.command == "project":
         try:
@@ -138,7 +139,9 @@ def main(*, default_state=".owner-chef-state"):
     if args.command is None:
         parser.error("command required; use shell, ui or start/status/resume/verify/handoff")
     try:
-        if args.command == "context-search":
+        if args.command == "memory":
+            value = kimchi_runtime.cli(args)
+        elif args.command == "context-search":
             from .store import search_state
 
             value = search_state(args.state, args.id, args.query, limit=args.limit)
