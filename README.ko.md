@@ -72,7 +72,7 @@ flowchart TB
 | 4. Doma | 작업 카드, 범위, 의존 관계 |
 | 5. 실행 | Worker, 모델 어댑터, 등록 도구, 스킬, MCP, 영수증 |
 | 6. 독립 검수 | 범위, 스냅샷, 구조, 승인된 테스트 증거 |
-| 7. 공통 데이터·기억 | SQLite, 사실, 진행 그래프, 문맥 보관함, Trace, 2KB 책갈피; Kimchi Master는 실험 단계 |
+| 7. 공통 데이터·기억 | SQLite, 사실, 진행 그래프, 문맥 보관함, Trace, 2KB 책갈피; Kimchi Master는 합성 경로 연결 |
 
 ### 구성별 구현 상태
 
@@ -84,9 +84,9 @@ flowchart TB
 | **Workers / Tools** | 모의 작업 및 제한된 실제 문서·파일 편집 | 정해진 범위에서 구현 |
 | **Verifier** | 스냅샷, 구조 및 별도 승인 테스트 검증 | 각 작업 경로에서 구현 |
 | **Steering** | 안전한 경계에서 중단·재개·취소 | 부분 구현; 실시간 모델 중단 미지원 |
-| **Kimchi Master** | 검증된 기억의 심사·재사용·폐기 | 독립 실험 단계; 본체 미연결 |
+| **Kimchi Master** | 검증된 기억의 심사·재사용·폐기 | 합성 검수 증거·승인·제한 회수 연결 |
 
-위 그림의 점선은 통합 목표를 나타냅니다. 실제 작업 유형별로 지원 범위가 다르며 Kimchi Master는 본체와 연결되지 않았습니다. [통합 설계](docs/kimjang-design-v02.md) · [수확 설계](docs/cake-architecture.md) · [도마 설계](docs/dynamic-planning.md) · [기억 설계](docs/kimchi-master.md).
+위 그림의 점선은 통합 목표를 나타냅니다. 실제 작업 유형별로 지원 범위가 다르며 Kimchi Master는 합성 경로에만 연결되며 실제 모델·프로젝트의 기억은 미연결입니다. [통합 설계](docs/kimjang-design-v02.md) · [수확 설계](docs/cake-architecture.md) · [도마 설계](docs/dynamic-planning.md) · [기억 설계](docs/kimchi-master.md).
 
 ## 시작하기
 
@@ -135,6 +135,8 @@ state="$(mktemp -d)/state"
 ./kimjang --state "$state" verify settings
 ```
 
+`./kimjang --state "$state" memory list`로 합성 검수 기억과 심사 이력을 읽기 전용으로 조회할 수 있습니다. 명시적 승인 전에는 회수하지 않습니다.
+
 SQLite에는 실행 의도, 영수증, 진행 기록 및 검색 가능한 문맥 보관함(FTS5 또는 LIKE 대체 경로)을 유지합니다. 합성 호출의 문맥 상한은 8,000 UTF-8 직렬화 바이트이며 모델 토큰 수나 비용이 아닙니다. 인계 검증은 기존 로컬 증거와 대조할 뿐 실행 권한을 부여하지 않습니다.
 
 ## 검증과 현재 한계
@@ -143,9 +145,9 @@ SQLite에는 실행 의도, 영수증, 진행 기록 및 검색 가능한 문맥
 python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 ```
 
-이름 변경 후 로컬 **277개 테스트 및 Ruff 통과**. 환경별 최신 결과는 [GitHub Actions](https://github.com/pullyo/kimjang/actions), 과거 기록은 [CI·PTY 검증 근거](docs/ci-validation.md)를 참고하세요. 합성 테스트 통과만으로 범용 실사용 성능을 입증하지는 않습니다.
+김치 장인 합성 경로 연결 후 로컬 **283개 테스트 및 Ruff 통과** (Python 3.15.2). 환경별 최신 결과는 [GitHub Actions](https://github.com/pullyo/kimjang/actions), 과거 기록은 [CI·PTY 검증 근거](docs/ci-validation.md)를 참고하세요. 합성 테스트 통과만으로 범용 실사용 성능을 입증하지는 않습니다.
 
-**아직 개발 중인 기능:** 실제 작업 경로를 잇는 선택적 순환, 범용 자동 작업 분해, 실행 중 실시간 중단, 본체와 연결된 기억 관리 및 OS 수준 격리. 모델이 임의 셸 명령을 실행할 수 없으며, 테스트 실행은 명시적으로 신뢰한 프로젝트에만 허용합니다. 사본 작업 공간은 보안 샌드박스가 아닙니다. 일반화된 토큰 절감이나 비용 절감 효과는 아직 측정·입증하지 않았습니다.
+**아직 개발 중인 기능:** 실제 작업 경로를 잇는 선택적 순환, 범용 자동 작업 분해, 실행 중 실시간 중단, 실제 모델·프로젝트 기억 관리 및 OS 수준 격리. 모델이 임의 셸 명령을 실행할 수 없으며, 테스트 실행은 명시적으로 신뢰한 프로젝트에만 허용합니다. 사본 작업 공간은 보안 샌드박스가 아닙니다. 일반화된 토큰 절감이나 비용 절감 효과는 아직 측정·입증하지 않았습니다.
 
 ## 소스 구성
 

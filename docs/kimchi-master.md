@@ -1,8 +1,8 @@
 # Kimchi Master — 검증 기반 기억 생명주기
 
-상태: 설계 초안 · 2026-12-22 KST · 구현 전
+상태: 2026-12-25 KST · 고정 합성 제어기와 SQLite 연결 (실제 모델·프로젝트 경로는 미연결)
 최초 설계 기준(역사적): 로컬 Cake 포함 당시 126개 테스트가 통과한 합성 전용 Blue Silence v0.1.
-Kimchi Master 자체는 아직 구현되지 않았으며, 이 수치는 현재 테스트 총수나 CI 상태가 아니다.
+초기 설계 당시 Kimchi Master는 미구현이었으며, 이 수치는 현재 테스트 총수나 CI 상태가 아니다.
 
 ## 1. 목적과 차별성
 
@@ -190,7 +190,7 @@ schema version 및 조회 경로의 구형 DB 호환을 테스트한다. 조회 
 claim_key는 승인된 고정 합성 분류다. 사람이 읽을 수 있는 claim 문구는 인용 자료이며
 실행 파일·프롬프트·명령·자동 권한으로 승격하지 않는다.
 
-## 5. 인터페이스 제안 (미구현)
+## 5. 초기 인터페이스 제안 (아래 2단계 구현 범위와 구분)
 
 | 인터페이스 | 입력 및 결과 |
 |---|---|
@@ -263,9 +263,47 @@ memory-list/memory-inspect/export와 명시적 memory-review만 최소 추가한
 `ownerchef/kimchi.py`와 `tests/test_kimchi.py`는 메모리 내 합성 기록으로만
 후보 심사, 독립 합성 근거와 범위/버전에 묶인 승인, 철회, 숙성·재확인 및 제한된
 읽기 전용 회수를 검증한다. 회수 상한은 UTF-8 2KB이고 실행 권한은 없다.
-이전 문서의 SQLite 스키마와 본체 실행 훅은 여전히 설계 후보이며 실제 기억에
-접근하거나 자동 정책 승격을 하지 않는다. 호출자가 공급한 합성 영수증은 실제
+이 첫 단계에서는 SQLite 스키마와 본체 실행 훅이 설계 후보였다. 아래 2단계에서
+합성 경로에 적용하며 자동 정책 승격은 하지 않는다. 호출자가 공급한 합성 영수증은 실제
 독립 검수 출처에 대한 검증이나 권한이 아니다.
 
-현재 동일 승인·철회·숙성 요청의 중복 기록 방어와 명시적 폐기 후 회수 금지를 포함한다.
-다만 이력 전체의 크기 상한은 아직 미구현이며 영구 실행 시스템에 적용하지 않는다.
+첫 단계는 동일 승인·철회·숙성 요청의 중복 기록 방어와 명시적 폐기 후 회수 금지를 포함한다.
+영구 이력의 전체 크기 상한은 2단계에서도 추가 과제다.
+
+## 2단계: 합성 제어기 연결 (2026-12-25)
+
+기존 `attempts`와 `checks`는 담그기 기록이며, 별도 원문 복제 없이 참조한다.
+`kimchi_runtime.py`는 독립 검수에서 실제 승인된 스냅샷과 영수증이 일치하고 통과했을 때
+동일 SQLite 트랜잭션 안에서 `KEEP` 후보를 한 건 생성한다. 실패·영수증 누락은 성공 후보가 아니다.
+후보의 출처는 확인 번호이며, 동일 범위의 중복 후보를 만들지 않는다.
+기억의 범위는 작업 ID를 제외한 전체 계약·기준 트리·관련 제어/검수 코드의 해시로 고정한다.
+
+```sh
+./kimjang --state "$state" memory list
+./kimjang --state "$state" memory approve <memory_id> --version 1 --scope <scope_digest>
+./kimjang --state "$state" memory mature <memory_id> --version 1 --scope <scope_digest>
+./kimjang --state "$state" memory revoke <memory_id> --version 1 --scope <scope_digest>
+./kimjang --state "$state" memory retire <memory_id> --version 1 --scope <scope_digest>
+./kimjang --state "$state" memory recheck <memory_id> --version 1 --scope <scope_digest> --source-job <new-verified-job>
+```
+
+목록은 공유 락을 사용하는 읽기 전용 조회다. 승인은 30일 유효하며, 출처의 현재 상태와 실제
+산출물 해시를 재확인한다. 같은 범위의 이후 작업에서만 고정 참고 문구를 기존 `ContextPacker`에
+포함하고 2KB 및 전체 호출 예산을 넘으면 생략한다. 정확 호출 승인 카드와 Cake 옵션 카드는
+이번 통합의 회수 대상에서 제외한다. 해당 사용은 의도 해시와 고정 워커의 문맥 영수증에 묶이며,
+서로 다른 작업의 독립 검수 통과를 중복 없이 계산한다. 두 번 통과 후에도 숙성에는 명시적 심사가
+필요하다. 검수 실패, 철회, 만료, 출처 불일치 시 참고를 차단한다. 다른 검증 완료 작업을
+명시적으로 재확인한 경우 새 버전을 만들며, 기존 승인과 성공 횟수를 상속하지 않는다. 기존 상태·승인·검수 조건은 바꾸지 않는다.
+
+이 단계의 기억은 `fixture.ready-evidence` 한 가지 고정 참고 문구에 한정된다. 실제 모델의
+판단 개선, 유용한 자연어 교훈 추출, 범용 프로젝트 기억, 자동 정책 승격은 입증되지 않았으며
+실행 권한은 항상 `false`다.
+
+### 검증 결과
+
+2026-12-25 macOS Python 3.15.2: 기존 277개 + 신규 6개 = 283개 unittest 통과,
+`-W error::ResourceWarning`과 Ruff 통과. 실제 `./kimjang` CLI 임시 상태에서
+`settings-demo`의 동일 계약을 다른 작업 ID로 두 번 실행: 첫 작업 `VERIFIED` 후
+미승인 후보 생성, 명시적 승인 후 두 번째 작업의 3개 카드에 각각 386B 회수 묶음 전달,
+두 번째 `VERIFIED` 후 독립 재사용 1건으로 기록. `execution_authority: false`.
+모델 호출·학습 효과 또는 원격 CI는 이 검증에 포함되지 않는다.

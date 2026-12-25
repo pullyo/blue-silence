@@ -11,6 +11,7 @@ from .document_execution import SCHEMA as DOCUMENT_SCHEMA
 from .mcp_bridge import SCHEMA as MCP_SCHEMA
 from .agent_runtime import SCHEMA as AGENT_SCHEMA
 from .project_work import SCHEMA as PROJECT_SCHEMA
+from .kimchi_runtime import SCHEMA as KIMCHI_SCHEMA
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -106,7 +107,7 @@ def connect(root):
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA synchronous=FULL")
         db.execute("PRAGMA foreign_keys=ON")
-        db.executescript(SCHEMA + ORCHESTRATION_SCHEMA + DOCUMENT_SCHEMA + MCP_SCHEMA + AGENT_SCHEMA + PROJECT_SCHEMA)
+        db.executescript(SCHEMA + ORCHESTRATION_SCHEMA + DOCUMENT_SCHEMA + MCP_SCHEMA + AGENT_SCHEMA + PROJECT_SCHEMA + KIMCHI_SCHEMA)
         _init_context_fts(db)
         yield db
     finally:

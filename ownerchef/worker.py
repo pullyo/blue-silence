@@ -155,6 +155,8 @@ def run_fixture(card, base, wt, link, allowance, deadline, attempt, feedback, ca
             os._exit(86)
         packer.check()
         out.update(outcome="PROPOSED", patch=changes(base, scan(wt, link), card))
+        if (feedback or {}).get("kimchi_recall"):
+            out["memory_recall_sha256"] = digest(feedback["kimchi_recall"])
     except Budget as exc:
         out.update(outcome="BLOCKED", reason=str(exc))
     except (Rejected, UnicodeError, OSError) as exc:

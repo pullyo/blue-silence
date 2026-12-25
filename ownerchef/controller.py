@@ -9,7 +9,7 @@ from pathlib import Path
 import time
 import uuid
 
-from . import cake, chef, orchestration, quality, verifier, worker, workspace
+from . import cake, chef, kimchi_runtime, orchestration, quality, verifier, worker, workspace
 from .contracts import BASE, Budget, Rejected, canonical, digest, identifier
 
 from .approval_gate import APPROVAL_TTL, action_binding, authorize_action, notify_lease
@@ -441,6 +441,19 @@ class Controller:
                     break
                 intent["provider"] = provider
                 intent["feedback"] = self._feedback(row, c)
+                # Memory never changes the approved call or Cake's accounting.
+                # If the complete context cannot fit, omit the advisory pack.
+                if not c.get("requires_approval") and not c.get("cake_context"):
+                    recall = kimchi_runtime.recall(self.db, self.root, row)
+                    if recall:
+                        feedback = (intent["feedback"] or {}) | {"kimchi_recall":recall}
+                        try:
+                            packer = worker.ContextPacker(c, intent["allowance"], intent["deadline"], feedback, intent["call_limit"])
+                            worker._pack_fixture(packer, tree, (c["allow_files"][0], 1, 1))
+                        except Budget:
+                            pass
+                        else:
+                            intent["feedback"] = feedback
                 args = self._action_args(row, c, n, tree, provider, intent["feedback"],
                                          intent["allowance"], intent["call_limit"])
                 intent.update(observation_id=uuid.uuid4().hex, base_state_hash=base_hash,
@@ -592,6 +605,15 @@ class Controller:
                         return reject("invalid Cake context evidence")
                 elif "cake_context" in raw:
                     return reject("unexpected Cake context evidence")
+                pack = (intent.get("feedback") or {}).get("kimchi_recall")
+                if pack:
+                    packer = worker.ContextPacker(card, intent["allowance"], time.time()+5, intent["feedback"], intent["call_limit"])
+                    worker._pack_fixture(packer, tree, (card["allow_files"][0],1,1))
+                    if (raw.get("memory_recall_sha256") != digest(pack) or raw["tokens"] != packer.tokens
+                            or raw["calls"] != packer.calls):
+                        return reject("invalid memory context receipt")
+                elif "memory_recall_sha256" in raw:
+                    return reject("unexpected memory context receipt")
                 patch = raw.get("patch")
                 if (not isinstance(patch, dict) or not all(isinstance(k, str) and
                         isinstance(v, str) and len(v.encode("utf-8")) <= 4096
@@ -651,6 +673,10 @@ class Controller:
                 for seq,c,r in results:
                     if r["outcome"] != "PROPOSED":
                         continue
+                    intent = next(item[3] for item in planned if item[0] == seq)
+                    pack = (intent.get("feedback") or {}).get("kimchi_recall")
+                    if pack:
+                        kimchi_runtime.record_use(self.db, id, seq, pack)
                     for path,value in r["patch"].items():
                         orchestration.fact(self.db,id,c["id"],seq,path,value)
                     tree.update(r["patch"])
@@ -733,6 +759,7 @@ class Controller:
                     retry = True
             else:
                 self.state(id,"FAILED","verification failed after one repair",clear=True)
+            kimchi_runtime.record_check(self.db, self.root, row, check_seq, receipt)
         if retry:
             return self.resume(id)
         current = self.status(id)
