@@ -79,7 +79,7 @@ flowchart TB
 | Component | Responsibility | Current status |
 | --- | --- | --- |
 | **Harvest** (formerly Cake) | Search a bounded snapshot, select relevant source | Real Git project read-only pilot |
-| **Doma** | Decompose work and specify scope/dependencies | Synthetic planning preview |
+| **Doma** | Decompose work and specify scope/dependencies | Real-project read-only card proposal; synthetic preview retained |
 | **Controller** | Approval, scheduling, single-writer state, receipts | Implemented; workflow-specific paths |
 | **Workers and tools** | Mock worktree jobs; bounded document/file tools | Implemented within defined scopes |
 | **Verifier** | Snapshot, structural and separately approved test evidence | Implemented within each path |
@@ -118,6 +118,7 @@ Expected lifecycle: `READY_TO_VERIFY → VERIFIED`. Two ready mock cards can run
 | HWPX document | `./kimjang document original.hwpx --list` or console `/document` | Approved text replacement in a copy; structural checks, not meaning or visual layout |
 | Selected text/code | Console `/agent "example.py" "./output"` | Unique exact replacement; original preserved; Python/JSON syntax checks |
 | Project exploration | `./kimjang project map /path/to/repo` | Read-only tracked UTF-8 source; static Python relationships, not a complete runtime graph |
+| Project planning | `./kimjang project plan /path/to/repo --request "fix total_price"`; console `/project-plan` | Proposed files, static dependencies, test references; separate scope, edit and test approval |
 | Project edits and tests | `./kimjang project --help` | Up to four explicitly selected files in a copy; separate approval for a fixed unittest run on trusted code; no OS isolation |
 | Tools, skills, MCP | `./kimjang tools list`, `./kimjang skills list`, `./kimjang mcp list` | Registered tools; exact-call approval; external local MCP results remain unverified |
 

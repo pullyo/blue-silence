@@ -27,6 +27,7 @@ COMMANDS = {
     "/resume": (" <작업 ID> [우선 카드]", "중단된 작업 재개", 1, 2),
     "/verify": (" <작업 ID>", "고정 버전 검수", 1, 1),
     "/handoff": (" <작업 ID>", "읽기 전용 인계 JSON", 1, 1),
+    "/project-plan": (" <Git 프로젝트> <출력폴더>", "도마 작업 카드 제안부터 검토", 2, 2),
     "/project-edit": (" <Git 프로젝트> <출력폴더> <파일...>", "프로젝트 수정 계획", 3, 6),
     "/project-resume": (" <작업 ID>", "프로젝트 검토 재개", 1, 1),
     "/project-status": (" <작업 ID>", "프로젝트 작업 기록", 1, 1),
@@ -470,6 +471,39 @@ def agent_request(board, state, request, *, source=None, output=None, parent_id=
         board.line("  ! "+ui.visible(str(exc)))
 
 
+def project_plan_review(board,state,root,output,result):
+    """Scope review precedes exact edit review; neither grants test authority."""
+    if result["status"]=="CLARIFY":
+        board.line("  추가 확인: "+ui.visible(result["question"]))
+        return
+    if result["status"]=="NO_MATCH":
+        board.line("  관련 파일을 찾지 못했어요. 함수 이름이나 파일명으로 다시 요청하세요.")
+        return
+    board.line("  도마 · 실제 프로젝트 작업 카드 (제안)")
+    for card in result["cards"]:
+        board.line("  "+ui.visible(card["card_id"])+": "+ui.visible(card["write_scope"][0]))
+        board.line("    "+ui.visible(card["goal"]))
+        if card["depends_on"]:
+            board.line("    선행 후보: "+ui.visible(", ".join(card["depends_on"])))
+        if card["related_tests"]:
+            board.line("    관련 테스트: "+ui.visible(", ".join(card["related_tests"])))
+    board.line("  정적 관계만 확인 · 실행 권한 없음 · 런타임 관계 미확인")
+    if result["status"]!="PROPOSED":
+        board.line("  ! 계획 보류: "+ui.visible(", ".join(result["unknowns"])))
+        return
+    board.line("  승인해도 아직 원본 수정이나 테스트를 실행하지 않아요.")
+    if board._read_prompt("  이 파일 범위에서 정확한 수정안을 만들려면 YES: ")!="YES":
+        board.line("  작업 계획만 표시했어요. 실행하지 않았습니다.")
+        return
+    from . import project_work
+    from .store import state_root,locked,connect
+    state_dir=state_root(state)
+    with locked(state_dir),connect(state_dir) as db:
+        plan=project_work.create(db,root,output,result["proposed_write_scope"],
+                                 result["goal"],snapshot=result["snapshot_sha256"])
+    project_review(board,state,plan)
+
+
 def project_review(board,state,result):
     """Safe review boundaries: pause without approving, resume with a new token."""
     from . import project_work
@@ -584,6 +618,17 @@ def main(state):
         if command == "/help":
             for name, (usage, desc, _, _) in COMMANDS.items():
                 board.line(f"  {name}{usage:<10}  {desc}")
+        elif command == "/project-plan":
+            from .project_doma import propose
+            request=board._read_prompt("  프로젝트에서 무엇을 할까요? ")
+            if request is None:
+                return 0
+            board.line("  수확 → 도마 · 파일과 작업 카드 제안 중")
+            try:
+                result=propose(args[0],request)
+                project_plan_review(board,state,args[0],args[1],result)
+            except (ValueError,OSError) as exc:
+                board.line("  ! "+ui.visible(str(exc)))
         elif command == "/project-edit":
             from . import project_work
             from .store import state_root,locked,connect
