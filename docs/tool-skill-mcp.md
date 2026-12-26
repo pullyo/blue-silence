@@ -4,14 +4,14 @@ The controller owns authorization. A tool descriptor or SKILL.md is never a perm
 
 ## 1. Registered tools
 
-`./kimjang tools list` shows the five built-in document and file tool schemas. `./kimjang tools inspect FILE.hwpx --limit 20` reads bounded untrusted text from a selected file. Real document cards invoke `document.replace` through the same registry; the card intent binds the tool version/schema, exact arguments, and source bytes to SHA-256. The independent document verifier still checks the resulting file. Unknown tools, extra arguments, stale observations, and out-of-scope tool names fail closed. There is no dynamic Python import or shell tool.
+`./blusil tools list` shows the five built-in document and file tool schemas. `./blusil tools inspect FILE.hwpx --limit 20` reads bounded untrusted text from a selected file. Real document cards invoke `document.replace` through the same registry; the card intent binds the tool version/schema, exact arguments, and source bytes to SHA-256. The independent document verifier still checks the resulting file. Unknown tools, extra arguments, stale observations, and out-of-scope tool names fail closed. There is no dynamic Python import or shell tool.
 
 ## 2. Skills
 
-`./kimjang skills list`, `./kimjang skills show document`, and `./kimjang skills inspect /path/to/SKILL.md` expose bounded guidance. Document requests automatically select the bundled `hwpx-edit` skill. An explicitly selected alternative can be used with:
+`./blusil skills list`, `./blusil skills show document`, and `./blusil skills inspect /path/to/SKILL.md` expose bounded guidance. Document requests automatically select the bundled `hwpx-edit` skill. An explicitly selected alternative can be used with:
 
 ```sh
-./kimjang document-job plan original.hwpx --request 'Update the title' --skill-file /path/to/SKILL.md --output-dir ./output
+./blusil document-job plan original.hwpx --request 'Update the title' --skill-file /path/to/SKILL.md --output-dir ./output
 ```
 
 The loader accepts UTF-8 SKILL.md (max 4096 bytes), with simple single-line `name` and `description` front matter. The full prompt payload remains at most 8000 UTF-8 bytes. Skill text is untrusted guidance; scripts, references and permission declarations are not executed or loaded automatically. The job records skill name and content hash. Model proposals are still restricted to exact, human-reviewed replacements.
@@ -21,11 +21,11 @@ The loader accepts UTF-8 SKILL.md (max 4096 bytes), with simple single-line `nam
 The dependency-free first-party text server provides actual UTF-8 byte/character/word counts and SHA-256. Example:
 
 ```sh
-./kimjang mcp list
-./kimjang mcp plan text.stats --args '{"text":"한글 test"}'
+./blusil mcp list
+./blusil mcp plan text.stats --args '{"text":"한글 test"}'
 # Review the plan and use its job ID and approval exactly once:
-./kimjang mcp run <id> --approval <approval>
-./kimjang mcp status <id>
+./blusil mcp run <id> --approval <approval>
+./blusil mcp status <id>
 ```
 
 For an explicitly trusted, already-installed local stdio server, supply a JSON config (no credentials in arguments):
@@ -40,7 +40,7 @@ References: [MCP 2026-07-28 tools](https://modelcontextprotocol.io/specification
 
 ## 4. Local natural-language agent
 
-Run `./kimjang` and type a natural-language request, for example:
+Run `./blusil` and type a natural-language request, for example:
 `"블루실 도구"의 글자 수와 SHA-256을 계산해 줘`. The installed local
 model selects registered tools and exact arguments, then presents a plan.
 Type YES to approve only that plan. For a selected HWPX use
@@ -50,10 +50,10 @@ the recorded steps and results. Shell-like `!` input is still rejected.
 JSON CLI:
 
 ```sh
-./kimjang agent plan --request 'Count UTF-8 bytes in "hello" and calculate SHA-256'
-./kimjang agent run JOB_ID --approval TOKEN
-./kimjang agent status JOB_ID
-./kimjang agent plan --source source.hwpx --output-dir ./output --request 'Change the title'
+./blusil agent plan --request 'Count UTF-8 bytes in "hello" and calculate SHA-256'
+./blusil agent run JOB_ID --approval TOKEN
+./blusil agent status JOB_ID
+./blusil agent plan --source source.hwpx --output-dir ./output --request 'Change the title'
 ```
 
 The model receives an at-most 8000-byte tool/observation payload and is limited
@@ -71,7 +71,7 @@ grants OS isolation; no automatic discovery of arbitrary executables.
 
 ## Remaining work
 
-A further approved plan can be proposed using `./kimjang agent next JOB_ID --request "use the previous result ..."` or `/agent-next JOB_ID` in the console. The previous receipts are rechecked before use, bounded to 2048 UTF-8 bytes, marked untrusted, and bound to the new approval. A chain cannot repeat an exact call, exceed three planning rounds or eight total calls. A new plan cannot run without new approval.
+A further approved plan can be proposed using `./blusil agent next JOB_ID --request "use the previous result ..."` or `/agent-next JOB_ID` in the console. The previous receipts are rechecked before use, bounded to 2048 UTF-8 bytes, marked untrusted, and bound to the new approval. A chain cannot repeat an exact call, exceed three planning rounds or eight total calls. A new plan cannot run without new approval.
 
 Fully unattended adaptive next-step planning, general JSON Schema and MCP
 capabilities, external service authentication, domain-specific external MCP
@@ -81,7 +81,7 @@ allow a model to invent additional calls after approval. A local MCP server is n
 
 ### 선택한 HWPX 전체 본문 검색
 
-`./kimjang tools search "<파일.hwpx>" "검색어" --limit 5` 는 선택한 파일을
+`./blusil tools search "<파일.hwpx>" "검색어" --limit 5` 는 선택한 파일을
 읽기 전용으로 검사한다. 에이전트도 `document.search`를 선택할 수 있다.
 첫 8KB 모델 관찰에서 생략된 일반 본문 문단까지 검색한다. 문단 내 연속된
 일반 텍스트 구간만 찾으며 다른 문단·표 셀을 연결하지 않는다.
@@ -103,7 +103,7 @@ The same approval-bound agent supports explicitly selected UTF-8 files (up to
 128 KiB): Python, JSON, Markdown, text, CSV, TOML, YAML, JS/TS, HTML and CSS.
 Use `/agent "example.py" "./output"` (existing output directory), then describe
 the requested change in natural language. For direct read-only search use
-`./kimjang tools search example.py "keyword"`. The local model receives a bounded
+`./blusil tools search example.py "keyword"`. The local model receives a bounded
 line preview and may select `file.search` or `file.replace`.
 The latter requires a unique exact matching fragment, one edit as the final
 call, and a fresh approval; it writes a separate new artifact, never changes

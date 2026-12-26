@@ -5,7 +5,7 @@
 
 ## 실제 프로젝트 계획 파일럿
 
-`./kimjang project plan /path/to/repo --request "total_price 수정"`은 Harvest가
+`./blusil project plan /path/to/repo --request "total_price 수정"`은 Harvest가
 찾은 관련 Git 추적 UTF-8 파일의 원문 발췌를 기존 로컬 모델에 8,000바이트 이하로
 제공한다. 모델은 최대 네 개의 파일별 작업 목표만 제안한다. 임의 명령, 새 파일,
 테스트 경로 쓰기, 후보 밖 파일을 거부한다. 명시된 추적 파일 경로가 있으면 해당 범위로만 제안을 제한한다. 정적 import 연결과 정확한 테스트 파일명으로 선행 카드와 관련

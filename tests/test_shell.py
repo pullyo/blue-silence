@@ -16,8 +16,8 @@ class ChefShellTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = self.shell(Path(d)/"state", "/demo\n/status\n/exit\n")
         self.assertEqual(out.returncode,0,out.stderr)
-        self.assertIn("KIMJANG",out.stdout)
-        self.assertIn("kimjang ❯",out.stdout)
+        self.assertIn("BLUE SILENCE",out.stdout)
+        self.assertIn("blusil ❯",out.stdout)
         self.assertIn("동시 작업: 저장 로직 · 설정 화면",out.stdout)
         self.assertIn("검수 통과 (VERIFIED)",out.stdout)
         self.assertNotIn('"attempt_log"',out.stdout)
