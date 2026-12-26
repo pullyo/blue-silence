@@ -279,12 +279,12 @@ memory-list/memory-inspect/export와 명시적 memory-review만 최소 추가한
 기억의 범위는 작업 ID를 제외한 전체 계약·기준 트리·관련 제어/검수 코드의 해시로 고정한다.
 
 ```sh
-./kimjang --state "$state" memory list
-./kimjang --state "$state" memory approve <memory_id> --version 1 --scope <scope_digest>
-./kimjang --state "$state" memory mature <memory_id> --version 1 --scope <scope_digest>
-./kimjang --state "$state" memory revoke <memory_id> --version 1 --scope <scope_digest>
-./kimjang --state "$state" memory retire <memory_id> --version 1 --scope <scope_digest>
-./kimjang --state "$state" memory recheck <memory_id> --version 1 --scope <scope_digest> --source-job <new-verified-job>
+./blusil --state "$state" memory list
+./blusil --state "$state" memory approve <memory_id> --version 1 --scope <scope_digest>
+./blusil --state "$state" memory mature <memory_id> --version 1 --scope <scope_digest>
+./blusil --state "$state" memory revoke <memory_id> --version 1 --scope <scope_digest>
+./blusil --state "$state" memory retire <memory_id> --version 1 --scope <scope_digest>
+./blusil --state "$state" memory recheck <memory_id> --version 1 --scope <scope_digest> --source-job <new-verified-job>
 ```
 
 목록은 공유 락을 사용하는 읽기 전용 조회다. 승인은 30일 유효하며, 출처의 현재 상태와 실제
@@ -302,7 +302,7 @@ memory-list/memory-inspect/export와 명시적 memory-review만 최소 추가한
 ### 검증 결과
 
 2026-12-25 macOS Python 3.15.2: 기존 277개 + 신규 6개 = 283개 unittest 통과,
-`-W error::ResourceWarning`과 Ruff 통과. 실제 `./kimjang` CLI 임시 상태에서
+`-W error::ResourceWarning`과 Ruff 통과. 실제 `./blusil` CLI 임시 상태에서
 `settings-demo`의 동일 계약을 다른 작업 ID로 두 번 실행: 첫 작업 `VERIFIED` 후
 미승인 후보 생성, 명시적 승인 후 두 번째 작업의 3개 카드에 각각 386B 회수 묶음 전달,
 두 번째 `VERIFIED` 후 독립 재사용 1건으로 기록. `execution_authority: false`.

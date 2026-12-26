@@ -79,7 +79,7 @@ class ProjectDomaTests(unittest.TestCase):
         self.assertEqual(result["cards"], [])
 
     def test_heuristic_cli_is_read_only_and_bounded(self):
-        cli = Path(__file__).resolve().parents[1] / "kimjang"
+        cli = Path(__file__).resolve().parents[1] / "blusil"
         proc = subprocess.run([sys.executable, "-B", str(cli), "project", "plan",
                                str(self.repo), "--request", "total_price", "--heuristic"],
                               text=True, capture_output=True)

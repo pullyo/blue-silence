@@ -162,11 +162,11 @@ def screen(stdscr, state, video_path):
                 for y,line in enumerate(image[source_top:source_top+nh],4):
                     add(y,2,line[source_x:source_x+nw])
             x=left+2
-            add(1,x,"KIMJANG",curses.A_BOLD)
+            add(1,x,"BLUE SILENCE",curses.A_BOLD)
             if not left: add(2,x,"창을 넓히면 왼쪽에 영상이 표시돼요.",curses.A_DIM)
             for i,line in enumerate(list(logs)[-max(1,rows-6):],3):
                 add(i,x,line)
-            prefix="kimjang ❯ "
+            prefix="blusil ❯ "
             tail=trim(entry,max(0,cols-x-width(prefix)-2),left=True)
             add(rows-2,x,prefix+tail,curses.A_BOLD)
             try:
