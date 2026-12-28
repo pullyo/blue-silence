@@ -1,0 +1,167 @@
+# Extension quickstart
+
+Blue Silence (BluSil) is a controller for selected local work, not a universal plugin host. A skill is guidance data, a tool has a registered schema, and an execution adapter is a separate capability. None of these grants permission to run a command or send a file.
+
+## What works today
+
+| Extension | Current support | What it does not do |
+| --- | --- | --- |
+| Local `SKILL.md` | Explicit registration, task and keyword selection, immutable revisions and approval-binding | Execute included scripts, resolve referenced files, install packages or load another application's plugin |
+| Built-in tools and local MCP | Registered tool calls; bounded local stdio MCP bridge with explicit trust for an external installed server | Arbitrary shell execution, automatic discovery, remote HTTP, OAuth or unrestricted network access |
+| Official Codex CLI | **Codex Sol**, a dedicated external project-proposal adapter with per-request transfer consent | Import the user's normal Codex skills, execute its shell tools, or run general chat through the generic Codex profile |
+| Claude Code | A recorded CLI profile, marked `pending-adapter` | Launch Claude, transfer requests or execute Claude tools through BluSil |
+| API provider | A recorded provider and environment-variable name, marked `pending-adapter` | API requests, credential storage or automatic paid fallback |
+
+Existing Codex or Claude skill files can be reviewed and imported as bounded SKILL.md text if they fit the parser; BluSil does not scan or install their skill directories, commands or hooks.
+
+Provider support is intentionally narrow. The generic Codex CLI profile is also `pending-adapter`; select **Codex Sol** for the implemented coding proposal path.
+
+## 1. Try an existing skill with disposable state
+
+Run these commands from the repository. They do not use or modify the default `.owner-chef-state`, user model settings, or provider credentials.
+
+```sh
+work="$(mktemp -d)"
+state="$work/state"
+
+./blusil --state "$state" skills list
+./blusil --state "$state" skills inspect examples/skills/text-check/SKILL.md
+./blusil --state "$state" skills register examples/skills/text-check/SKILL.md \
+  --task text --keyword '글자 수' --keyword 'SHA-256'
+./blusil --state "$state" skills select --task text \
+  --request '"한글 test"의 글자 수를 계산해 줘'
+./blusil --state "$state" skills show text-check
+```
+
+Expected selection: `text-check`, revision `1`, origin `registered`, task `text`, and `execution_authority: false`. The response contains the snapshot SHA-256. This is a preview, not an executed task.
+
+A different task or unmatched request does not select this text skill:
+
+```sh
+./blusil --state "$state" skills select --task file --request '글자 수 계산'
+```
+
+Expected: `"skill": null`.
+
+The registered file is an ordinary UTF-8 `SKILL.md` with a maximum size of 4,096 bytes. It must contain simple single-line `name` and `description` front matter and a nonempty body. Inspect third-party instructions before importing a copy. Names have a lowercase ASCII letter followed by up to 63 lowercase letters, digits or hyphens. There are four task categories (`text`, `file`, `document`, `project`) and one to eight keywords (at most 80 UTF-8 bytes each). The lexical matcher selects at most one skill; ties abstain, and the built-in HWPX skill remains the document fallback where appropriate. Registration is not general YAML parsing, semantic matching, or plugin execution.
+
+## 2. Update or withdraw a skill
+
+Registering the identical file and metadata again returns the same revision. To create a revised snapshot, work on a disposable copy, then explicitly replace it:
+
+```sh
+cp examples/skills/text-check/SKILL.md "$work/SKILL.md"
+printf '\nOnly count the exact requested string.\n' >> "$work/SKILL.md"
+./blusil --state "$state" skills register "$work/SKILL.md" \
+  --task text --keyword '글자 수' --keyword 'SHA-256' --replace
+./blusil --state "$state" skills versions text-check
+./blusil --state "$state" skills disable text-check
+./blusil --state "$state" skills select --task text --request '글자 수 계산'
+```
+
+Expected: revision `2` with a different hash; both revisions remain listed after disabling, while the selection becomes null. A registered skill is stored as an immutable snapshot, so editing the source file alone does not alter the selected revision. Explicit replacement or disabling invalidates pending plans bound to that revision (`SKILL_CHANGED`); it cannot add files, tools or execution authority to an approved plan. The registry supports up to 32 names and 32 revisions per name.
+
+The local agent includes selected guidance inside its bounded 8,000-byte packet. An independently verified text-tool use with an active registered text skill becomes a candidate for human review. This is not automatic training or permission escalation; only explicitly retained, unexpired verified uses of the same revision can be recalled as bounded advisory evidence.
+
+## 3. Verify the local tool and approval boundary without a model
+
+The following built-in MCP operation is a **separate** tool test; the earlier skill preview does not itself execute a tool. No local inference model, Codex CLI, Claude CLI or paid request is required.
+
+```sh
+./blusil --state "$state" mcp list
+./blusil --state "$state" mcp plan text.stats --args '{"text":"한글 test"}'
+# Review the exact JSON arguments. Copy the ID and approval from the preceding
+# response into the command below (replace the placeholders; do not type them literally).
+./blusil --state "$state" mcp run JOB_ID --approval APPROVAL_TOKEN
+./blusil --state "$state" mcp status JOB_ID
+```
+
+Expect `WAITING_APPROVAL` before execution, then 7 characters, 11 UTF-8 bytes and 2 words in the tool result. The direct `mcp run` status is **COMPLETED_UNVERIFIED**, and repeating the consumed approval fails. The status records untrusted output. It does not imply independent verification, even for a built-in call made through this direct MCP command.
+
+To verify registered skill selection **inside the agent** with real first-party text tool calls without an actual model, run the deterministic fixture below. It injects a synthetic model proposal, checks the selected skill and exact arguments, and exercises independently recomputed `VERIFIED` receipts, a consumed approval, a stale revision, and rejection of an unregistered tool.
+
+```sh
+PYTHONPATH=tests python3 -B -W error::ResourceWarning -m unittest -v \
+  test_skill_workflow.RegisteredSkillTests
+```
+
+For ordinary natural-language agent planning with an already configured compatible local model, the separate path is `agent plan --request ...`, `agent run JOB_ID --approval TOKEN`, and `agent status JOB_ID` with the same explicit state. It is not an offline unit-test substitute: the plan may load a local model, so this quickstart does not run it.
+
+### Optional: preview the external local MCP lane
+
+This example uses a second copy of the bundled, reviewed text-server process as the external endpoint, so it does not install or contact a third-party service. The configuration selects only `text.sha256`. It demonstrates the trust and approval boundary, not support for arbitrary external MCP servers.
+
+```sh
+python3 -B - "$work/mcp.json" "$PWD" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+server = Path(sys.argv[2]).resolve() / "ownerchef" / "mcp_server.py"
+config = {
+    "name": "local-text-example",
+    "command": str(Path(sys.executable).resolve()),
+    "args": ["-I", "-B", str(server)],
+    "protocol": "2025-11-25",
+    "allow_tools": ["text.sha256"],
+}
+path.write_text(json.dumps(config), encoding="utf-8")
+PY
+./blusil --state "$state" mcp list --config "$work/mcp.json" --trust-local-server
+./blusil --state "$state" mcp plan text.sha256 --config "$work/mcp.json" \
+  --trust-local-server --args '{"text":"abc"}'
+# Review the exact planned call, then use the returned ID and approval:
+./blusil --state "$state" mcp run JOB_ID --approval APPROVAL_TOKEN --trust-local-server
+```
+
+The only exposed tool is `text.sha256`; the result for `abc` is the SHA-256 hex digest `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`. The direct call still ends in `COMPLETED_UNVERIFIED`. The adapter rechecks the configuration and tool descriptor before executing the approved call, and rejects a changed configuration. Treat an actual third-party executable as code with your local OS permissions: `--trust-local-server` is explicit trust, not sandboxing, and discovery can start the executable before the separate call approval. Review its command, arguments and side effects before using this option.
+
+## 4. Adopt an already installed official CLI
+
+Do not paste API keys, passwords or access tokens into the setup wizard or tool arguments. Manage provider authentication within the official CLI outside BluSil. No CLI is installed or authenticated automatically by this quickstart.
+
+For coding work, the implemented option is **Codex Sol** (`gpt-6.2-sol`). In an isolated setup state, open:
+
+```sh
+./blusil --state "$work/setup-state" setup
+# After completing the wizard and typing YES to save:
+./blusil --state "$work/setup-state" setup --show
+```
+
+Choose the preferred language, leave unavailable roles disabled, and select **Codex Sol** in the code step (the `s` option in the plain menu). It requires an existing executable on the local path. The ordinary Codex CLI and Claude Code options store only `pending-adapter` profiles; a pending profile cannot perform inference. Do not mistake an executable path or profile save for execution support. The conversation role is Saku only or disabled.
+
+If using Codex Sol for actual external work, the installed official CLI must report `Logged in using ChatGPT` and support the required disabled-feature and ephemeral/read-only flags. Authentication is checked by BluSil only after explicit external transfer consent; existing login and feature compatibility are not tested by the offline steps here. Provider requests can consume service usage. There is no automatic fallback to an API key or paid adapter.
+
+### A no-transfer Codex proposal preview
+
+A selected project must be a real local Git worktree. Make a disposable, synthetic worktree instead of pointing at a real private project:
+
+```sh
+mkdir -p "$work/repo" "$work/out"
+printf 'def total(a, b):\n    return a + b\n' > "$work/repo/calc.py"
+git -C "$work/repo" init -q
+git -C "$work/repo" add calc.py
+
+printf 'NO\n' | ./blusil --state "$work/state" project parallel-plan "$work/repo" \
+  --output-dir "$work/out" --file calc.py --request 'Multiply a and b in calc.py'
+```
+
+Expected: `CANCELLED`, with the local transfer preview on stderr and the file unchanged. The synthetic preview requires no real Codex invocation. No commit or push is needed. A plain `NO` (or anything other than exact uppercase `YES`) cancels before transport.
+
+For actual usage, replace the disposable worktree with an expressly selected project and inspect the local transfer preview. Only type **YES** if the displayed goal and selected source contents are safe to send to OpenAI. A request can select one or two tracked UTF-8 files up to 4 KiB each, one exact replacement per file. Two files are sequential by default; `--independent` declares they can be proposed independently. Detected imports can prevent independent scheduling. The reviewer checks exact proposed replacements and candidate hash. A successfully reviewed proposal then requires separate `project edit-run JOB_ID --approval TOKEN` approval; a verified copy requires a different approval for `project test-run JOB_ID --approval TEST_TOKEN --trust-project-code`. The original worktree is preserved. Only test code you trust.
+
+The Codex subprocess uses an empty temporary directory, a fixed text-only model, a read-only request, ephemeral threads, disabled shell tools, plugins, hooks, subagents, external MCP and web search. Its event stream rejects tool calls. It uses the CLI's own existing home for authentication, not a verified OS read sandbox. General shell or provider plugin execution is not authorized by this adapter.
+
+## 5. Next step for an external extension developer
+
+- For reusable text guidance: write a small, reviewed `SKILL.md`, register it explicitly, and test the precise task and keywords.
+- For actual local tools: use the bounded local stdio MCP bridge only for an already installed, expressly trusted executable with an allowlisted tool catalog. No shell launcher or inline interpreter code. External server output remains unverified, and the executable may use local OS/network permissions. Trust and execution consent must be obtained separately.
+- For another model CLI: implement a distinct adapter with strict argument/environment and event schemas, explicit data-transfer approval, bounded timeout/output, independent verification and failure/receipt tests. Claude Code is the smallest obvious pending model integration, not an implemented execution option.
+- Do not try to make SKILL.md scripts execute or silently route unknown tooling into a provider CLI. Preserve current registry and approval bindings.
+
+See [the tool, skill and MCP contract](tool-skill-mcp.md), [the project proposal workflow](../README.md#codex-sol-project-proposals), and the [Korean usage guide](guide.ko.md).
+
+## Verification of this quickstart
+
+In a disposable local state, the commands were checked against the actual implementation: skill registration selected revision 1, identical registration stayed at revision 1, explicit replacement created revision 2, disable preserved the history and stopped selection, and the actual built-in MCP text operation produced the expected 7 characters, 11 bytes, 2 words. A wrong approval and reuse of the correct consumed approval were both rejected. The explicitly trusted bundled text-server fixture also verified the external stdio lane, tool allowlist, expected SHA-256 digest and rejection of a stale configuration. The no-transfer Codex CLI preview and mocked Codex transport tests exercised decline, exact approval, stale scopes and strict provider authentication/event checks. Seventeen selected local tests passed. No real Codex/Claude request, paid model call, provider login, external installation, or user configuration change was performed. This is local/synthetic evidence, not proof of third-party compatibility or OS isolation.

@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Install the checkout's launcher without installing dependencies or copying state."""
+import argparse
+import os
+from pathlib import Path
+import shlex
+import shutil
+import sys
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Install the local Blue Silence CLI launcher.')
+    parser.add_argument('--bin-dir', type=Path, default=Path.home() / '.local/bin',
+                        help='launcher directory (default: ~/.local/bin)')
+    parser.add_argument('--uninstall', action='store_true',
+                        help='remove only this checkout launcher; retain all data')
+    args = parser.parse_args()
+    if sys.version_info < (3, 11) or os.name != 'posix':
+        parser.error('Python 3.11+ on macOS, Linux or WSL2 is required')
+    launcher = Path(__file__).resolve().parent / 'blusil'
+    try:
+        directory = args.bin_dir.expanduser().resolve()
+        destination = directory / 'blusil'
+        if args.uninstall:
+            try:
+                target = destination.readlink()
+            except FileNotFoundError:
+                print(f'Already absent: {destination}')
+                return 0
+            if target != launcher:
+                raise ValueError(f'refusing to remove another launcher: {destination}')
+            destination.unlink()
+            print(f'Removed launcher: {destination} (checkout and state retained)')
+            return 0
+        if not launcher.is_file() or not os.access(launcher, os.X_OK):
+            raise ValueError('checkout is missing the executable blusil launcher')
+        directory.mkdir(parents=True, exist_ok=True)
+        try:
+            destination.symlink_to(launcher)
+        except FileExistsError:
+            if not destination.is_symlink() or destination.readlink() != launcher:
+                raise ValueError(f'refusing to overwrite an existing path: {destination}')
+            print(f'Already installed: {destination}')
+        else:
+            print(f'Installed: {destination} -> {launcher}')
+        found = shutil.which('blusil')
+        if found is None or Path(found).resolve() != launcher:
+            print(f'Run: {shlex.quote(str(destination))} --help')
+            print(f'For this shell, run: export PATH={shlex.quote(str(directory))}:"$PATH"')
+        else:
+            print('Run: blusil --help')
+        return 0
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f'Install error: {exc}', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

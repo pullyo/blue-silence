@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/legacy-artwork.png" alt="Blue Silence (BluSil) artwork" width="280" />
+<img src="docs/legacy-artwork.png" alt="blue-silence artwork" width="280" />
 
-# Blue Silence (BluSil)
+# blue-silence
 
-**An agent control plane that separates planning, execution, and verification.**
+**A control harness that runs multiple agents safely on your machine and rejects work without execution evidence.**
 
-*Gather context. Prepare work. Execute within scope. Verify independently.*
+*Safety here means scoped execution, explicit approvals and evidence checks, not verified OS isolation.*
 
 English · [한국어](README.ko.md)
 
@@ -19,9 +19,17 @@ English · [한국어](README.ko.md)
 
 </div>
 
-## Why Blue Silence?
+<div align="center">
 
-Blue Silence separates planning, execution and independent verification so that work is accepted only when supported by evidence.
+<img src="docs/real-bug-demo.gif" alt="Historical multiline input bug: failure, evidence rejection, repair, tests pass" width="960" />
+
+</div>
+
+A real historical input regression is reproduced locally. An incomplete patch is rejected by the test gate; an approved repair passes **9/9 tests**. The original fix commit's historical GitHub Actions run in the private backup passed **4/4 jobs**. New public CI has its own badge. Local replay takes about one second; the GIF is paced captured output, not a live AI-generated fix or new remote CI on the uncommitted working tree. [Reproduction and evidence](docs/real-bug-demo.md).
+
+## Why blue-silence?
+
+blue-silence separates planning, execution and independent verification. Within its supported workflows, a worker's success message alone is not enough to accept a result.
 
 - **Small, offline core:** Python standard library, SQLite, and local Git. No model API or external Python package is required for the synthetic workflow.
 - **Controlled execution:** explicit file scope, one-use approval, durable intent and receipt records, and fail-closed recovery.
@@ -29,7 +37,7 @@ Blue Silence separates planning, execution and independent verification so that 
 - **Bounded context:** retrieve relevant source excerpts, archive large outputs, and resume with a bookmark of at most 2,048 UTF-8 bytes.
 
 > [!IMPORTANT]
-> Blue Silence is a v0.1 prototype with a synthetic core and separate, restricted real-file workflows. It is not a general autonomous agent runner or a verified OS sandbox. Optional local-model advice uses an existing separate MLX environment.
+> blue-silence is a v0.1 prototype with a synthetic core and separate, restricted real-file workflows. It is not a general autonomous agent runner or a verified OS sandbox. Optional local-model advice uses an existing separate MLX environment.
 
 ## Architecture
 
@@ -92,13 +100,48 @@ Dashed feedback arrows describe the integration goal, not a general-purpose auto
 
 Requires Python 3.11+ and local Git on macOS or Linux. On Windows, use WSL2 (the state lock uses POSIX `fcntl.flock`).
 
+One-line package installation directly from GitHub (clone is optional):
+
+```sh
+uv tool install 'git+https://github.com/pullyo/blue-silence.git'
+# Or: pipx install 'git+https://github.com/pullyo/blue-silence.git'
+blusil-demo
+```
+
+From a local checkout, use `uv tool install .` instead.
+
 ```sh
 git clone https://github.com/pullyo/blue-silence.git
 cd blue-silence
-./blusil
 ```
 
-At the `blusil ❯` prompt, enter a natural-language request for registered tools if an optional local model is configured. Use `/demo` explicitly for the no-model synthetic demonstration, `/status` for jobs, and `/inspect <job-id>` for evidence. An empty Enter starts no work.
+The offline uv install and standalone commands were tested. pipx uses the same standard packaging metadata but was not directly tested. The installed synthetic demo took about 1.3 seconds in one run; installer time varies. The dependency-free checkout launcher `./install` remains available. The direct URL installs from the accessible repository. [Installation, removal and limitations](docs/install.md).
+
+For interactive setup and the console, run `./blusil`. At the `blusil ❯` prompt, enter a natural-language request for registered tools if an optional local model is configured. Use `/demo` explicitly for the no-model synthetic demonstration, `/status` for jobs, and `/inspect <job-id>` for evidence. An empty Enter starts no work.
+
+### See verification and selective repair in action
+
+```sh
+python3 -B examples/demo_evidence.py
+```
+
+
+A mock worker produces an incorrect result. The verifier rejects it, replays only the affected work and its dependent card, then verifies the repaired snapshot. The unaffected card's receipt stays unchanged. This demo took 1.511 seconds in one local run. It runs the real CLI against a temporary synthetic repository, with no model or model API. It does not establish production performance or OS-level isolation. [Demo transcript and evidence](docs/demo.md).
+
+### Inspect the offline workflow manually
+
+```sh
+state="$(mktemp -d)/state"
+./blusil --state "$state" start examples/settings-demo.json
+./blusil --state "$state" status settings
+./blusil --state "$state" verify settings
+```
+
+Expected lifecycle: `READY_TO_VERIFY → VERIFIED`. Two ready mock cards can run in separate Git worktrees; the dependent card waits. The synthetic verifier does not execute modified code. Use `resume` for a recoverable job; a missing receipt stays `BLOCKED`.
+
+### Inspect saved work
+
+`./blusil workbench` shows recorded job/card states, allowlisted failure reasons and approval status without modifying the state. It is a committed-state snapshot, not live worker monitoring. [Workbench](docs/workbench.md) · [Extension quickstart](docs/extensions-quickstart.md) · [Purify integration pilot](docs/purify-workflow.md).
 
 ### Quick setup wizard
 
@@ -142,19 +185,8 @@ before a specialist loads, and when the console exits. Local MLX specialist
 paths are replaceable independently.
 The generic Codex CLI, Claude Code and API profiles remain pending. **Codex
 Sol** is a separate code-role choice for project proposals. The project policy
-controls whether Blue Silence can make copies and run tests. The offline core
+controls whether blue-silence can make copies and run tests. The offline core
 and legacy local configuration also work without setup.
-
-### Reproduce the offline synthetic workflow
-
-```sh
-state="$(mktemp -d)/state"
-./blusil --state "$state" start examples/settings-demo.json
-./blusil --state "$state" status settings
-./blusil --state "$state" verify settings
-```
-
-Expected lifecycle: `READY_TO_VERIFY → VERIFIED`. Two ready mock cards can run in separate Git worktrees; the dependent card waits. The synthetic verifier does not execute modified code. Use `resume` for a recoverable job; a missing receipt stays `BLOCKED`.
 
 ### Restricted real work
 
@@ -181,11 +213,11 @@ Choose **Codex Sol** in the code step of `./blusil setup` to use it for natural-
   --independent
 ```
 
-Use `--independent` only when you know the edits can be proposed in isolation. By default, two files run sequentially. Blue Silence defers a pair connected by a detected Python import path through indexed files. Static imports cover only part of the runtime graph. The command accepts one or two tracked UTF-8 files of at most 4 KiB each and one exact replacement per file. Larger or ambiguous requests need a narrower scope.
+Use `--independent` only when you know the edits can be proposed in isolation. By default, two files run sequentially. blue-silence defers a pair connected by a detected Python import path through indexed files. Static imports cover only part of the runtime graph. The command accepts one or two tracked UTF-8 files of at most 4 KiB each and one exact replacement per file. Larger or ambiguous requests need a narrower scope.
 
 Inspect the displayed goal and full selected file contents and enter **YES** to send them to OpenAI via the official Codex CLI using its existing ChatGPT login. Each worker receives only its own displayed packet. The separate reviewer receives the goal and exact proposed replacements. A malformed or timed-out worker can get one retry on the same packet. Declining stops before any Codex invocation, and resuming a saved job takes you back to local approval. Secret screening covers common patterns. Inspect the preview for credentials, private data and confidential content before approving it.
 
-The CLI must support the required flags and report ChatGPT authentication. Blue Silence fixes the requested model to `gpt-6.2-sol`, strips inherited API keys and endpoint overrides, and uses fresh empty working directories, ephemeral threads, read-only mode and disabled shell tools, hooks, plugins and subagents. Blue Silence rejects tool activity in the CLI event stream. It requires an installation reachable with the standard system or Homebrew executable paths for any wrapper dependencies. It refuses ambient `AGENTS.md` instructions in the default Codex home and temporary-directory ancestors. The installed CLI still uses the real home for authentication and can access resources allowed by the OS. These controls provide no verified OS read isolation. `network_enabled` remains false for arbitrary tools. The per-request Codex transport is the explicit exception.
+The CLI must support the required flags and report ChatGPT authentication. blue-silence fixes the requested model to `gpt-6.2-sol`, strips inherited API keys and endpoint overrides, and uses fresh empty working directories, ephemeral threads, read-only mode and disabled shell tools, hooks, plugins and subagents. blue-silence rejects tool activity in the CLI event stream. It requires an installation reachable with the standard system or Homebrew executable paths for any wrapper dependencies. It refuses ambient `AGENTS.md` instructions in the default Codex home and temporary-directory ancestors. The installed CLI still uses the real home for authentication and can access resources allowed by the OS. These controls provide no verified OS read isolation. `network_enabled` remains false for arbitrary tools. The per-request Codex transport is the explicit exception.
 
 A successful review opens the existing exact-copy approval. Supply the returned job ID and its approval token to `project edit-run`. A verified copy returns a second token for `project test-run <id> --approval <token> --trust-project-code`. Run that command only on code you trust. `project edit-status <id>` includes sealed worker and reviewer thread IDs, requested model, token usage reported by the CLI, input/output hashes and overlap measured locally for worker subprocesses. The review verdict binds to the exact candidate. Test results come from the separately approved local unittest run. For a failed tested copy, `project repair-plan --codex-sol <id> --file <path> --request <goal>` requests fresh transfer, copy and test approvals for a scoped repair. Test logs stay local.
 
@@ -229,7 +261,7 @@ Local validation after adding the opt-in Codex Sol project workflow: **391 tests
 | `ownerchef/visual/` | Optional terminal visuals |
 | `tests/`, `examples/`, `docs/` | Tests, demos and detailed documentation |
 
-Previously named KIMJANG (김장). The legacy `./kimjang` command, `python3 -B -m ownerchef`, internal package, `.owner-chef-state`, and stored format identifiers remain for compatibility.
+blue-silence is the product name and `blusil` is the primary CLI. The legacy `./kimjang` command, `python3 -B -m ownerchef`, internal package, `.owner-chef-state`, and stored format identifiers remain for compatibility.
 
 ### Registered skill lifecycle
 
@@ -237,4 +269,4 @@ Explicitly register a local SKILL.md with task and keyword metadata; the local a
 
 ## License
 
-Source-available under [PolyForm Noncommercial 1.0.0](LICENSE). Noncommercial use, modification and redistribution are subject to its terms; other commercial uses require separate permission unless permitted by the license.
+Licensed under the [Apache License 2.0](LICENSE). Commercial use, modification and redistribution are permitted subject to the license terms. See [NOTICE](NOTICE) for attribution.

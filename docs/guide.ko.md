@@ -1,4 +1,4 @@
-# Blue Silence v0.1 · 합성 실행 데모
+# blue-silence v0.1 · 합성 실행 데모
 
 주방장(고정 레시피) → 작업 카드 → 준비된 카드 배정(최대 2장 동시) →
 분리된 Git worktree의 모의 셰프 → 제어기 통합 → 독립 검수.
@@ -14,7 +14,7 @@
 - Python 3.11+와 로컬 Git이 필요합니다. 지원 환경은 POSIX Linux와
   macOS입니다. 상태 잠금에 `fcntl.flock`을 사용하므로 Windows에서는
   네이티브 실행 대신 WSL2의 Linux 환경에서 실행하세요.
-- 제품·저장소 이름은 Blue Silence(BluSil), 기본 CLI는 `blusil`입니다. 기존 `./kimjang`도 호환 명령으로 유지합니다. 기존 구현과
+- 제품·저장소 이름은 blue-silence(블루씰), 기본 CLI는 `blusil`입니다. 기존 `./kimjang`도 호환 명령으로 유지합니다. 기존 구현과
   로컬 상태의 호환성을 위해 내부 패키지 `ownerchef`, 상태 디렉터리
   `.owner-chef-state`, 레거시 진입점 `python3 -B -m ownerchef`를 유지합니다.
 

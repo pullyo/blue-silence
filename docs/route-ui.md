@@ -1,4 +1,4 @@
-# Blue Silence task route
+# blue-silence task route
 
 The regular interactive console (`./blusil`) now uses a compact subway-style
 task route in terminals at least 120 columns by 26 rows. The old card
@@ -31,7 +31,7 @@ Use `/document "source.hwpx" "output-folder"` and a natural-language edit,
 review the exact plan, then confirm with YES. The original is preserved.
 The `/demo` path remains synthetic; it is not an actual model run.
 The subway metaphor is inspired by Benji's [CLI Kit](https://github.com/benjilx/cli-kit);
-this renderer implements Blue Silence's own state-based layout.
+this renderer implements blue-silence's own state-based layout.
 
 ## Review fast jobs
 

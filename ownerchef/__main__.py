@@ -20,6 +20,7 @@ def main(*, default_state=".owner-chef-state"):
     start.add_argument("--context-demo", action="store_true", help="archive a generated synthetic diagnostic output")
     start.add_argument("--no-channel", action="store_true", help="simulate unavailable local approval channel")
     sub.add_parser("status").add_argument("id",nargs="?")
+    sub.add_parser("workbench", help="inspect saved jobs and approvals without changing state").add_argument("id", nargs="?")
     search = sub.add_parser("context-search", help="read only bounded snippets from a job context archive")
     search.add_argument("id")
     search.add_argument("query")
@@ -67,6 +68,12 @@ def main(*, default_state=".owner-chef-state"):
     real_document.configure(sub.add_parser("document", help="preview or edit a real HWPX copy"))
     kimchi_runtime.configure(sub.add_parser("memory", help="review verified advisory memories"))
     args = parser.parse_args()
+    if args.command == "workbench":
+        from . import workbench
+        argv = ["--state", args.state]
+        if args.id is not None:
+            argv.append(args.id)
+        return workbench.main(argv)
     if args.command in {"setup","chat"}:
         from . import setup_wizard
         try:

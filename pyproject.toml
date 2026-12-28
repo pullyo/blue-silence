@@ -1,12 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "blue-silence"
 version = "0.1.0"
 description = "A local synthetic task harness with independent verification"
 readme = "README.md"
 requires-python = ">=3.11"
-license = "PolyForm-Noncommercial-1.0.0"
-license-files = ["LICENSE"]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 dependencies = []
+
+[project.scripts]
+blusil = "ownerchef.installed_cli:main"
+blusil-demo = "examples.demo_evidence:main"
+
+[tool.setuptools]
+packages = ["ownerchef", "ownerchef.visual", "examples"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+ownerchef = ["assets/*.gif", "skills/*/SKILL.md"]
+examples = ["settings-demo.json", "selective-repair-demo.json", "cake-demo.json", "approval-demo.json"]
 
 [project.urls]
 Repository = "https://github.com/pullyo/blue-silence"

@@ -1,4 +1,4 @@
-# BluSil native scheduler migration
+# blue-silence native scheduler migration
 
 ## Design and rollout
 
@@ -6,7 +6,7 @@
 2. Adapt the existing `project_sol` parallel first pass to dispatch Python callbacks only for Rust-issued tickets. Preserve the existing first-pass barrier and ordered, evidence-gated selective retry. The current workflow sends two independent task indexes to Rust. DAGs with dependencies are exercised at the scheduler boundary.
 3. Record the scheduler backend in new plan receipts and the console. Verify the existing approvals, review, copy and test workflow through `./blusil` with a local Codex fixture.
 
-Python owns consent, source packets, worker transport and cancellation, review, plan sealing, storage, copy and test approvals, and verification. Rust owns task eligibility, dependency validation, dispatch, concurrency, attempt limits and terminal states. BluSil trusts the executable at the fixed local release path and rejects symlinks. A missing executable selects `python-legacy-parallel`. Startup, protocol and shutdown failures block the plan. Sequential plans use `python-sequential`. Older sealed receipts may omit `scheduler_backend`.
+Python owns consent, source packets, worker transport and cancellation, review, plan sealing, storage, copy and test approvals, and verification. Rust owns task eligibility, dependency validation, dispatch, concurrency, attempt limits and terminal states. blue-silence trusts the executable at the fixed local release path and rejects symlinks. A missing executable selects `python-legacy-parallel`. Startup, protocol and shutdown failures block the plan. Sequential plans use `python-sequential`. Older sealed receipts may omit `scheduler_backend`.
 
 ## V1 stdio contract
 

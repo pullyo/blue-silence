@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/legacy-artwork.png" alt="Blue Silence (BluSil) 대표 이미지" width="280" />
+<img src="docs/legacy-artwork.png" alt="blue-silence 대표 이미지" width="280" />
 
-# Blue Silence (BluSil) · 블루씰
+# blue-silence
 
-**계획과 실행, 검수를 분리하는 에이전트 통제 계층**
+**로컬에서 여러 에이전트를 안전하게 돌리고, 실행 증거 없으면 통과 안 시키는 제어 하네스**
 
-*필요한 정보를 수확하고, 작업을 나누고, 승인된 범위에서 실행하고, 결과를 독립적으로 검증합니다.*
+*여기서 안전은 실행 범위 제한, 명시적 승인, 증거 검증을 뜻하며 OS 격리가 검증되었다는 뜻은 아닙니다.*
 
 [English](README.md) · 한국어
 
@@ -19,9 +19,17 @@
 
 </div>
 
-## 왜 Blue Silence인가요?
+<div align="center">
 
-Blue Silence는 계획과 실행, 독립 검수를 분리하여 근거로 확인된 작업 결과만 받아들입니다.
+<img src="docs/real-bug-demo.gif" alt="실제 과거 줄바꿈 입력 버그: 실패, 검수 거절, 수정, 테스트 통과" width="960" />
+
+</div>
+
+실제 과거 입력 처리 버그를 재현했습니다. 불완전한 수정은 독립 검수에서 거절됐고, 승인된 수정 후 **9/9 테스트**가 통과했습니다. 기존 비공개 백업의 해당 수정 커밋 GitHub Actions도 **4/4 작업 성공**입니다. 새 공개 CI는 배지로 별도 확인할 수 있습니다. 로컬 재현은 약 1초이며 GIF는 실제 출력의 편집된 재생입니다. 실시간 AI 수정이나 이번 미커밋 변경의 원격 CI는 아닙니다. [재현 명령과 증거](docs/real-bug-demo.md)
+
+## 왜 블루씰인가요?
+
+blue-silence(블루씰)는 계획과 실행, 독립 검수를 분리합니다. 지원하는 작업 경로에서는 실행 에이전트의 완료 보고만으로 결과를 승인하지 않습니다.
 
 - **가벼운 오프라인 코어:** Python 표준 라이브러리, SQLite, 로컬 Git만으로 합성 실행이 가능합니다.
 - **통제된 실행:** 명시적인 파일 범위, 1회성 승인, 실행 의도와 영수증 기록, 불확실한 상태의 재개 차단.
@@ -29,7 +37,7 @@ Blue Silence는 계획과 실행, 독립 검수를 분리하여 근거로 확인
 - **제한된 문맥:** 필요한 원문만 발췌하고, 큰 출력은 보관하며, 최대 2,048 UTF-8 바이트 책갈피로 재개합니다.
 
 > [!IMPORTANT]
-> Blue Silence v0.1은 오프라인 합성 코어와 별도의 제한된 실제 파일 작업을 지원하는 프로토타입입니다. 범용 자율 실행기나 검증된 OS 샌드박스는 아닙니다. 선택적 로컬 모델 연동에는 별도의 기존 MLX 환경이 필요합니다.
+> blue-silence v0.1은 오프라인 합성 코어와 별도의 제한된 실제 파일 작업을 지원하는 프로토타입입니다. 범용 자율 실행기나 검증된 OS 샌드박스는 아닙니다. 선택적 로컬 모델 연동에는 별도의 기존 MLX 환경이 필요합니다.
 
 ## 구조
 
@@ -92,13 +100,48 @@ flowchart TB
 
 Python 3.11+와 로컬 Git이 필요합니다. macOS와 Linux를 지원하며, Windows에서는 POSIX `fcntl.flock`을 위해 WSL2를 사용하세요.
 
+GitHub에서 바로 한 줄로 패키지를 설치할 수 있습니다(저장소 복제는 선택 사항).
+
+```sh
+uv tool install 'git+https://github.com/pullyo/blue-silence.git'
+# 또는 pipx install 'git+https://github.com/pullyo/blue-silence.git'
+blusil-demo
+```
+
+로컬 저장소에서는 대신 `uv tool install .`을 사용하세요.
+
 ```sh
 git clone https://github.com/pullyo/blue-silence.git
 cd blue-silence
-./blusil
 ```
 
-`blusil ❯`에서 선택적 로컬 모델 설정 후 자연어로 등록 도구를 요청할 수 있습니다. 모델 없이 합성 데모만 실행하려면 `/demo`를 입력하세요. `/status`는 작업 현황, `/inspect <작업 ID>`는 검수 증거를 표시합니다. 빈 Enter는 작업을 시작하지 않습니다.
+uv의 오프라인 설치와 독립 실행을 실제 검증했습니다. pipx는 표준 패키지 규격을 사용하지만 직접 실행은 미검증입니다. 설치 후 합성 데모는 한 차례 약 1.3초였고, 설치 시간은 환경에 따라 달라집니다. 빌드 도구 없이 체험하려면 기존 `./install`을 사용하세요. 접근 가능한 Git 저장소에서 직접 설치할 수 있습니다. [설치·해제 및 제약](docs/install.md).
+
+대화형 설정과 콘솔을 열려면 `./blusil`을 실행하세요. `blusil ❯`에서 선택적 로컬 모델 설정 후 자연어로 등록 도구를 요청할 수 있습니다. 모델 없이 합성 데모만 실행하려면 `/demo`를 입력하세요. `/status`는 작업 현황, `/inspect <작업 ID>`는 검수 증거를 표시합니다. 빈 Enter는 작업을 시작하지 않습니다.
+
+### 검증과 선택적 복구를 직접 확인하기
+
+```sh
+python3 -B examples/demo_evidence.py
+```
+
+
+모의 작업자가 잘못된 결과를 만들면 검수기가 이를 발견하고, 문제가 발생한 작업과 그에 의존하는 작업만 다시 실행합니다. 영향을 받지 않은 작업의 영수증은 유지하고 수정 결과를 새로 검증합니다. 한 차례 로컬 실행에서 1.511초가 걸렸습니다. 실제 CLI와 임시 합성 저장소를 사용하는 데모로, 모델이나 모델 API는 필요하지 않습니다. 범용 실사용 성능이나 OS 수준 격리를 증명하지는 않습니다. [데모 실행 기록과 검증 근거](docs/demo.md).
+
+### 오프라인 작업을 수동으로 확인하기
+
+```sh
+state="$(mktemp -d)/state"
+./blusil --state "$state" start examples/settings-demo.json
+./blusil --state "$state" status settings
+./blusil --state "$state" verify settings
+```
+
+정상 상태는 `READY_TO_VERIFY → VERIFIED`입니다. 준비된 모의 작업 카드 두 장이 서로 다른 Git worktree에서 병렬 실행되며, 후속 작업은 선행 작업을 기다립니다. 합성 검수기는 변경된 코드를 실행하지 않습니다. 복구 가능한 작업은 `resume`으로 이어가고 영수증 없는 실행 의도는 `BLOCKED`로 남습니다.
+
+### 저장된 작업 현황 확인
+
+`./blusil workbench`는 저장된 작업·카드 상태, 공개 가능한 실패 사유 및 승인 상태를 변경 없이 표시합니다. 저장된 상태를 읽는 화면이며 실시간 작업자 모니터링은 아닙니다. [작업 현황판](docs/workbench.md) · [확장 빠른 시작](docs/extensions-quickstart.md) · [Purify 연동 실험](docs/purify-workflow.md).
 
 ### 간편 초기 설정
 
@@ -134,17 +177,6 @@ Esc는 설정을 취소하며, 마지막 화면에서 YES를 입력해야 저장
 일반 Codex CLI·Claude Code·API 프로필은 연결 대기 상태로 유지합니다.
 **Codex Sol**은 프로젝트 수정 제안에 사용하는 별도의 코딩 모델 선택지입니다.
 프로젝트 정책에 따라 사본 생성과 테스트 실행을 제한할 수 있습니다.
-
-### 오프라인 합성 데모 실행
-
-```sh
-state="$(mktemp -d)/state"
-./blusil --state "$state" start examples/settings-demo.json
-./blusil --state "$state" status settings
-./blusil --state "$state" verify settings
-```
-
-정상 상태는 `READY_TO_VERIFY → VERIFIED`입니다. 준비된 모의 작업 카드 두 장이 서로 다른 Git worktree에서 병렬 실행되며, 후속 작업은 선행 작업을 기다립니다. 합성 검수기는 변경된 코드를 실행하지 않습니다. 복구 가능한 작업은 `resume`으로 이어가고 영수증 없는 실행 의도는 `BLOCKED`로 남습니다.
 
 ### 제한된 실제 작업
 
@@ -219,7 +251,7 @@ Codex Sol 프로젝트 병렬 실행 연결 후 로컬 **391개 테스트 및 Ru
 | `ownerchef/visual/` | 선택적 터미널 연출 |
 | `tests/`, `examples/`, `docs/` | 테스트, 합성 예시 및 상세 문서 |
 
-김장(KIMJANG)으로 변경했던 프로젝트 이름을 Blue Silence(BluSil)로 복원했습니다. 기존 `./kimjang`, `python3 -B -m ownerchef`, 내부 패키지명, `.owner-chef-state`, 저장 형식은 호환성을 위해 유지합니다.
+제품 이름은 blue-silence(블루씰), 기본 CLI는 `blusil`입니다. 기존 `./kimjang`, `python3 -B -m ownerchef`, 내부 패키지명, `.owner-chef-state`, 저장 형식은 호환성을 위해 유지합니다.
 
 ### 등록 스킬과 검증된 사용 기억
 
@@ -227,4 +259,4 @@ SKILL.md를 명시적으로 등록하면 작업 유형·키워드에 맞는 스�
 
 ## 라이선스
 
-[PolyForm Noncommercial 1.0.0](LICENSE)에 따른 소스 공개형 소프트웨어입니다. 라이선스 조건에 따라 비상업적 사용·수정·재배포를 허용하며, 허용되는 경우를 제외한 상업적 이용에는 별도 권리자 허가가 필요합니다.
+[Apache License 2.0](LICENSE)을 적용합니다. 라이선스 조건을 준수하면 상업적 이용, 수정, 재배포가 가능합니다. 저작권 및 고지 사항은 [NOTICE](NOTICE)를 참고하세요.
