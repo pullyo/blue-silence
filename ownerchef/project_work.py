@@ -16,7 +16,7 @@ import sys
 import tempfile
 import time
 
-from . import file_tools, project_cake as cake
+from . import file_tools, project_cake as cake, skill_registry as skills
 from .real_document import canonical, digest
 from .approval_gate import APPROVAL_TTL
 
@@ -26,8 +26,13 @@ CREATE TABLE IF NOT EXISTS project_jobs (
  approval TEXT NOT NULL, expires REAL NOT NULL, status TEXT NOT NULL,
  receipt TEXT, test_approval TEXT, test_expires REAL, test_receipt TEXT, reason TEXT
 );
+CREATE TABLE IF NOT EXISTS project_repairs (
+ parent_job TEXT PRIMARY KEY REFERENCES project_jobs(id),
+ child_job TEXT NOT NULL UNIQUE REFERENCES project_jobs(id)
+);
 """
 MAX_EDITS=4
+_AUTO_SKILL=object()
 TEST_COMMAND=('-B','-s','-m','unittest','discover','-s','tests','-v')
 
 def _json(x):
@@ -49,6 +54,15 @@ def _plan(row):
     plan=json.loads(row['plan'])
     if digest(canonical(plan))!=row['seal']:
         raise ValueError('PLAN_MISMATCH')
+    if 'codex_sol' in plan:
+        if plan['changes']:
+            from .project_sol import verify
+            try:
+                verify(plan)
+            except (KeyError, IndexError, TypeError, AttributeError) as exc:
+                raise ValueError('CODEX_RECEIPT_MISMATCH') from exc
+        elif row['status'] != 'BLOCKED':
+            raise ValueError('CODEX_RECEIPT_MISMATCH')
     return plan
 
 def _block(db,job,reason):
@@ -66,23 +80,27 @@ def _view(row):
             'execution_authority':False,'os_sandbox_verified':False,
             'test_warning':'Only explicitly trusted project code may run; no OS isolation.'}
 
-def create(db,root,output,paths,request,*,infer=None,snapshot=None):
-    from .agent_runtime import infer_local,parse_selection,_valid_request
-    _valid_request(request)
-    p=cake.load_project(root)
-    if snapshot is not None and snapshot != p.snapshot_sha256:
-        raise ValueError('STALE_PROJECT_SNAPSHOT')
-    output=Path(output).expanduser().resolve(strict=True)
-    if not output.is_dir() or output==p.root or p.root in output.parents:
-        raise ValueError('select existing output directory outside source project')
-    if not 1<=len(paths)<=MAX_EDITS or len(set(paths))!=len(paths) or any(x not in p.files for x in paths):
-        raise ValueError('invalid explicitly selected write scope')
+def _change(files,args):
+    if (args.keys()!={'path','before','after'} or
+        any(not isinstance(value,str) or len(value.encode('utf-8'))>4096 for value in args.values())):
+        raise ValueError('invalid project edit arguments')
+    path=args['path']
+    original=files[path]
+    target,syntax=file_tools.expected(original,args,Path(path).suffix.lower())
+    return args|{'source_sha256':digest(original),'output_sha256':digest(target),'syntax':syntax}
+
+
+def _local_proposal(files,paths,request,skill,prior,infer):
+    from .agent_runtime import infer_local,parse_selection
     tool={'name':'project.replace','description':'Propose exact unique replacement within one selected file; no execution.',
           'input_schema':{'type':'object','properties':{k:{'type':'string'} for k in ('path','before','after')},'required':['path','before','after'],'additionalProperties':False}}
-    packet={'request':request,'tools':[tool],'project_edit_scope':[],'source_trust':'untrusted_project'}
+    packet={'request':request,'tools':[tool],'project_edit_scope':[],'source_trust':'untrusted_project',
+            'skill_guidance':skills.guidance(skill) if skill else None}
+    if prior is not None:
+        packet['prior_test_failure']=prior
     tokens=cake._tokens(request)
     for path in paths:
-        lines=p.files[path].decode('utf-8').splitlines()
+        lines=files[path].decode('utf-8').splitlines()
         hits=[i for i,line in enumerate(lines) if any(t in line.casefold() for t in tokens)]
         indices=sorted(set(range(min(8,len(lines))))|{j for i in hits[:6] for j in range(max(0,i-2),min(len(lines),i+3))})
         entry={'path':path,'line_count':len(lines),'preview':[]}
@@ -96,47 +114,180 @@ def create(db,root,output,paths,request,*,infer=None,snapshot=None):
     if len(canonical(packet))>8000:
         raise ValueError('project edit input budget exceeded')
     selected=parse_selection((infer or infer_local)(canonical(packet)))
-    if cake.load_project(p.root).snapshot_sha256!=p.snapshot_sha256:
+    return selected,len(canonical(packet))
+
+
+def create(db,root,output,paths,request,*,infer=None,snapshot=None,skill_binding=_AUTO_SKILL,_repair=None,_sol=None):
+    from .agent_runtime import _valid_request
+    _valid_request(request)
+    p=cake.load_project(root)
+    if snapshot is not None and snapshot != p.snapshot_sha256:
         raise ValueError('STALE_PROJECT_SNAPSHOT')
-    if 'clarify' in selected:
-        return {'status':'CLARIFY','question':selected['clarify'],'execution_authority':False}
-    changes=[]
-    used=set()
-    for call in selected['calls']:
-        args=call['arguments']
-        if (call['tool']!='project.replace' or args.keys()!={'path','before','after'} or
-            any(not isinstance(v,str) or len(v.encode('utf-8'))>4096 for v in args.values())):
-            raise ValueError('invalid project edit arguments')
-        path=args['path']
-        if path not in paths or path in used:
-            raise ValueError('PROJECT_SCOPE_DENIED')
-        used.add(path)
-        original=p.files[path]
-        target,syntax=file_tools.expected(original,args,Path(path).suffix.lower())
-        changes.append(args|{'source_sha256':digest(original),'output_sha256':digest(target),'syntax':syntax})
-    if not 1<=len(changes)<=MAX_EDITS:
-        raise ValueError('project edit limit exceeded')
+    output=Path(output).expanduser().resolve(strict=True)
+    if not output.is_dir() or output==p.root or p.root in output.parents:
+        raise ValueError('select existing output directory outside source project')
+    files=p.files
+    prior=None
+    if _repair is not None:
+        basis,parent_files,proof,observed=_repair_basis(db,_repair['parent_job'])
+        if (_repair!=observed or basis['root']!=str(p.root) or basis['output']!=str(output)
+            or basis['snapshot_sha256']!=p.snapshot_sha256
+            or not set(paths)<={c['path'] for c in basis['changes']}):
+            raise ValueError('REPAIR_SCOPE_OR_EVIDENCE_CHANGED')
+        files=parent_files
+        prior={'trust':'untrusted_test_output','parent_job':_repair['parent_job'],
+               'returncode':proof['returncode'],'reported_tests':proof['reported_tests'],
+               'output_tail':proof['output_tail'].encode('utf-8')[-1024:].decode('utf-8','ignore')}
+    if not 1<=len(paths)<=MAX_EDITS or len(set(paths))!=len(paths) or any(x not in files for x in paths):
+        raise ValueError('invalid explicitly selected write scope')
+    skill=(skills.choose('project',request,skills.registered(db)) if skill_binding is _AUTO_SKILL
+           else skills.resolve(db,skill_binding,'project'))
     plan={'schema':'project-copy/v1','root':str(p.root),'output':str(output),'snapshot_sha256':p.snapshot_sha256,
-          'coverage':p.coverage,'write_scope':sorted(paths),'changes':changes,'request':request,
-          'model_input_bytes':len(canonical(packet)),'test_command':[sys.executable,*TEST_COMMAND],
+          'coverage':p.coverage,'write_scope':sorted(paths),'request':request,
+          'skill':skill.metadata() if skill else None,'test_command':[sys.executable,*TEST_COMMAND],
           'test_scope':'copied indexed files only; omitted assets are not available'}
+    if _repair is not None:
+        plan['repair']=_repair
+
+    def ensure_current():
+        if cake.load_project(p.root).snapshot_sha256!=p.snapshot_sha256:
+            raise ValueError('STALE_PROJECT_SNAPSHOT')
+        if _repair is not None and _repair_basis(db,_repair['parent_job'])[3]!=_repair:
+            raise ValueError('REPAIR_EVIDENCE_CHANGED')
+
+    reason=None
+    if _sol is not None:
+        from . import project_sol
+        confirm,independent,executable,transport=_sol
+        packets,parallel=project_sol.prepare(p,files,paths,request,independent)
+        if confirm(tuple(packets.values()))!='YES':
+            return {'status':'CANCELLED','execution_authority':False}
+        ensure_current()
+        changes,proof,reason=project_sol.execute(plan,p,files,packets,parallel,executable,transport,ensure_current)
+        plan['codex_sol']=proof
+        plan['model_input_bytes']=sum(map(len,packets.values()))
+    else:
+        selected,input_bytes=_local_proposal(files,paths,request,skill,prior,infer)
+        ensure_current()
+        if 'clarify' in selected:
+            return {'status':'CLARIFY','question':selected['clarify'],'execution_authority':False}
+        changes=[]
+        used=set()
+        for call in selected['calls']:
+            args=call['arguments']
+            path=args.get('path')
+            if call['tool']!='project.replace' or not isinstance(path,str):
+                raise ValueError('invalid project edit arguments')
+            if path not in paths or path in used:
+                raise ValueError('PROJECT_SCOPE_DENIED')
+            used.add(path)
+            changes.append(_change(files,args))
+        if not 1<=len(changes)<=MAX_EDITS:
+            raise ValueError('project edit limit exceeded')
+        plan['model_input_bytes']=input_bytes
+    plan['changes']=changes
+    if _sol is not None and not reason:
+        project_sol.verify(plan)
     job='project-'+secrets.token_hex(12)
     with db:
-        db.execute('INSERT INTO project_jobs(id,plan,seal,approval,expires,status) VALUES(?,?,?,?,?,?)',
-                   (job,_json(plan),digest(canonical(plan)),_token(),time.time()+APPROVAL_TTL,'WAITING_APPROVAL'))
+        outcome='BLOCKED' if reason else 'WAITING_APPROVAL'
+        db.execute('INSERT INTO project_jobs(id,plan,seal,approval,expires,status,reason) VALUES(?,?,?,?,?,?,?)',
+                   (job,_json(plan),digest(canonical(plan)),_token(),time.time()+APPROVAL_TTL,outcome,reason))
+        if _repair is not None and not reason:
+            db.execute('INSERT INTO project_repairs(parent_job,child_job) VALUES(?,?)',(_repair['parent_job'],job))
     return _view(_row(db,job))
 
-def _expected(plan):
+
+def parallel_plan(db,root,output,paths,request,*,confirm,independent=False,executable=None,
+                  snapshot=None,transport=None):
+    return create(db,root,output,paths,request,snapshot=snapshot,skill_binding=None,
+                  _sol=(confirm,independent,executable,transport))
+
+
+def _repair_basis(db,parent_job):
+    """Recheck a failed, receipt-bound original project copy. Only one repair level."""
+    row=_row(db,parent_job)
+    plan=_plan(row)
+    if row['status']!='TESTS_FAILED' or plan.get('repair') is not None:
+        raise ValueError('repair requires a completed failed first-round project')
+    if not row['receipt'] or not row['test_receipt']:
+        raise ValueError('REPAIR_EVIDENCE_MISSING')
+    receipt=json.loads(row['receipt'])
+    proof=json.loads(row['test_receipt'])
+    files=_expected(plan,db)
+    _check_artifact(plan,receipt,files)
+    if (proof.get('manifest_sha256')!=receipt['manifest_sha256']
+        or proof.get('command')!=plan['test_command']
+        or type(proof.get('returncode')) is not int
+        or type(proof.get('reported_tests')) is not int
+        or proof['reported_tests']<0
+        or (proof['returncode']==0 and proof['reported_tests']>0)
+        or proof.get('output_trust')!='untrusted_test_output'
+        or not isinstance(proof.get('output_tail'),str)
+        or len(proof['output_tail'].encode('utf-8'))>12288
+        or not isinstance(proof.get('output_sha256'),str)
+        or re.fullmatch(r'[a-f0-9]{64}',proof['output_sha256']) is None
+        or proof.get('os_sandbox_verified') is not False):
+        raise ValueError('REPAIR_EVIDENCE_MISMATCH')
+    binding={'parent_job':parent_job,'parent_plan_sha256':row['seal'],
+             'copy_receipt_sha256':digest(row['receipt'].encode('utf-8')),
+             'test_receipt_sha256':digest(row['test_receipt'].encode('utf-8')),
+             'parent_manifest_sha256':receipt['manifest_sha256'],'round':2}
+    return plan,files,proof,binding
+
+
+def repair_options(db,parent_job):
+    """Read-only repair candidates; a failed test does not identify a faulty file."""
+    plan,_,proof,binding=_repair_basis(db,parent_job)
+    if db.execute('SELECT 1 FROM project_repairs WHERE parent_job=?',(parent_job,)).fetchone():
+        raise ValueError('REPAIR_LIMIT_REACHED')
+    return {'parent_job':parent_job,'request':plan['request'],
+            'paths':[c['path'] for c in plan['changes']],
+            'failure':{'returncode':proof['returncode'],'reported_tests':proof['reported_tests'],
+                       'output_tail':proof['output_tail'].encode('utf-8')[-1024:].decode('utf-8','ignore'),
+                       'trust':'untrusted_test_output'},
+            'evidence':binding,'execution_authority':False}
+
+
+def repair_plan(db,parent_job,paths,request,*,infer=None,confirm=None,executable=None):
+    """Propose exactly one separately approved repair from a verified failed copy."""
+    plan,_,_,binding=_repair_basis(db,parent_job)
+    if db.execute('SELECT 1 FROM project_repairs WHERE parent_job=?',(parent_job,)).fetchone():
+        raise ValueError('REPAIR_LIMIT_REACHED')
+    if not paths or not set(paths)<={c['path'] for c in plan['changes']}:
+        raise ValueError('REPAIR_SCOPE_DENIED')
+    sol=(confirm,False,executable,None) if confirm is not None else None
+    return create(db,plan['root'],plan['output'],paths,request,infer=infer,
+                  snapshot=plan['snapshot_sha256'],_repair=binding,_sol=sol,
+                  skill_binding=None if sol else _AUTO_SKILL)
+
+
+def _expected(plan,db=None):
     p=cake.load_project(plan['root'])
     if p.snapshot_sha256!=plan['snapshot_sha256']:
         raise ValueError('STALE_PROJECT_SNAPSHOT')
     result=dict(p.files)
+    binding=plan.get('repair')
+    if binding is not None:
+        if db is None:
+            raise ValueError('REPAIR_EVIDENCE_MISSING')
+        parent,result,_,observed=_repair_basis(db,binding['parent_job'])
+        if (binding!=observed or parent['root']!=plan['root'] or parent['output']!=plan['output']
+            or parent['snapshot_sha256']!=plan['snapshot_sha256']
+            or not set(plan['write_scope'])<={c['path'] for c in parent['changes']}):
+            raise ValueError('REPAIR_SCOPE_OR_EVIDENCE_CHANGED')
+    if 'codex_sol' in plan:
+        from .project_sol import worker_packet
+        for card in plan['codex_sol']['cards']:
+            packet=worker_packet(card['path'],result[card['path']],plan['request'])
+            if digest(packet)!=card['input_sha256']:
+                raise ValueError('CODEX_INPUT_MISMATCH')
     for change in plan['changes']:
         path=change['path']
-        if path not in plan['write_scope'] or digest(p.files[path])!=change['source_sha256']:
+        if path not in plan['write_scope'] or digest(result[path])!=change['source_sha256']:
             raise ValueError('PROJECT_SCOPE_DENIED')
-        candidate=file_tools.replace(p.files[path],change)
-        verified,syntax=file_tools.expected(p.files[path],change,Path(path).suffix.lower())
+        candidate=file_tools.replace(result[path],change)
+        verified,syntax=file_tools.expected(result[path],change,Path(path).suffix.lower())
         if candidate!=verified or digest(verified)!=change['output_sha256'] or syntax!=change['syntax']:
             raise ValueError('PROJECT_VERIFICATION_FAILED')
         result[path]=candidate
@@ -174,7 +325,7 @@ def status(db,job):
         return _block(db,job,'UNRECEIPTED_EXECUTION')
     if row['status'] in {'VERIFIED_COPY','TESTS_PASSED','TESTS_FAILED'}:
         try:
-            _check_artifact(plan,json.loads(row['receipt']),_expected(plan))
+            _check_artifact(plan,json.loads(row['receipt']),_expected(plan,db))
         except (ValueError,OSError,KeyError,TypeError):
             return _block(db,job,'ARTIFACT_OR_SOURCE_MISMATCH')
     return _view(row)
@@ -185,7 +336,11 @@ def run(db,job,approval):
     if row['status']!='WAITING_APPROVAL' or not _valid(approval,row['approval']) or time.time()>=row['expires']:
         raise ValueError('project approval missing, expired, mismatched or consumed')
     try:
-        expected=_expected(plan)
+        skills.resolve(db,plan.get('skill'),'project')
+    except (ValueError,TypeError,KeyError):
+        return _block(db,job,'SKILL_CHANGED')
+    try:
+        expected=_expected(plan,db)
         output=Path(plan['output'])
         if output.resolve()!=output or not output.is_dir():
             raise ValueError('STALE_OUTPUT')
@@ -203,7 +358,7 @@ def run(db,job,approval):
         receipt={'artifact':str(artifact),'manifest_sha256':digest(canonical(_manifest(expected))),
                  'changed_paths':[c['path'] for c in plan['changes']],
                  'original_preserved':True,'executed':False,'scope':'indexed tracked text only'}
-        _check_artifact(plan,receipt,_expected(plan))
+        _check_artifact(plan,receipt,_expected(plan,db))
     except (ValueError,OSError,KeyError,TypeError):
         return _block(db,job,'COPY_VERIFICATION_FAILED')
     with db:
@@ -253,7 +408,11 @@ def test_run(db,job,approval,*,trusted=False):
         not _valid(approval,row['test_approval']) or time.time()>=row['test_expires']):
         raise ValueError('exact test approval and explicit trust required')
     try:
-        expected=_expected(plan)
+        skills.resolve(db,plan.get('skill'),'project')
+    except (ValueError,TypeError,KeyError):
+        return _block(db,job,'SKILL_CHANGED')
+    try:
+        expected=_expected(plan,db)
         artifact=_check_artifact(plan,json.loads(row['receipt']),expected)
         if not any(p.startswith('tests/') and Path(p).name.startswith('test') and p.endswith('.py') for p in expected):
             raise ValueError('no tracked unittest files')
@@ -265,7 +424,7 @@ def test_run(db,job,approval,*,trusted=False):
         db.execute("UPDATE project_jobs SET status='TEST_RUNNING' WHERE id=?",(job,))
     try:
         proof=_tests(artifact,plan['test_command'])
-        _check_artifact(plan,json.loads(row['receipt']),_expected(plan))
+        _check_artifact(plan,json.loads(row['receipt']),_expected(plan,db))
     except (ValueError,OSError,subprocess.SubprocessError):
         return _block(db,job,'TEST_EXECUTION_OR_ARTIFACT_FAILED')
     outcome='TESTS_PASSED' if proof['returncode']==0 and proof['reported_tests']>0 else 'TESTS_FAILED'
@@ -290,7 +449,7 @@ def resume(db,job):
     if row['status'] not in {'PAUSED_BEFORE_EDIT','PAUSED_BEFORE_TEST'}:
         raise ValueError('no paused project review')
     try:
-        expected=_expected(plan)
+        expected=_expected(plan,db)
         if row['status']=='PAUSED_BEFORE_TEST':
             _check_artifact(plan,json.loads(row['receipt']),expected)
     except (ValueError,OSError,TypeError,KeyError):
@@ -317,6 +476,14 @@ def configure(sub):
     p.add_argument('root'); p.add_argument('--output-dir',required=True)
     p.add_argument('--file',action='append',required=True); p.add_argument('--request',required=True)
     p.add_argument('--snapshot',help='require the reviewed project snapshot before proposing edits')
+    p=sub.add_parser('parallel-plan',help='approved external Codex Sol proposals and independent review')
+    p.add_argument('root'); p.add_argument('--output-dir',required=True)
+    p.add_argument('--file',action='append',required=True); p.add_argument('--request',required=True)
+    p.add_argument('--snapshot',help='require the reviewed project snapshot')
+    p.add_argument('--independent',action='store_true',help='declare the two requested edits independent')
+    p=sub.add_parser('repair-plan',help='propose one scoped repair from a failed project copy')
+    p.add_argument('id'); p.add_argument('--file',action='append',required=True); p.add_argument('--request',required=True)
+    p.add_argument('--codex-sol',action='store_true',help='ask for fresh external consent for this repair')
     for action in ('edit-run','test-run','edit-status','edit-cancel','edit-pause','edit-resume'):
         p=sub.add_parser(action); p.add_argument('id')
         if action in {'edit-run','test-run'}:
@@ -324,12 +491,32 @@ def configure(sub):
         if action=='test-run':
             p.add_argument('--trust-project-code',action='store_true')
 
+def _cli_confirm(packets):
+    from .project_sol import consent_lines
+    for line in consent_lines(packets):
+        print(line,file=sys.stderr)
+    print('Type YES: ',end='',file=sys.stderr,flush=True)
+    return sys.stdin.readline(16).removesuffix('\n')
+
+
 def cli(args):
     from .store import state_root,locked,connect
-    state=state_root(args.state,create=args.project_action=='edit-plan')
+    from .setup_wizard import codex_sol_for,infer_for,require_project_execution
+    if args.project_action in {'edit-run','test-run'}:
+        require_project_execution(args.state)
+    state=state_root(args.state,create=args.project_action in {'edit-plan','parallel-plan'})
     with locked(state),connect(state) as db:
         if args.project_action=='edit-plan':
-            return create(db,args.root,args.output_dir,args.file,args.request,snapshot=args.snapshot)
+            return create(db,args.root,args.output_dir,args.file,args.request,snapshot=args.snapshot,
+                          infer=infer_for(args.state,'code'))
+        if args.project_action=='parallel-plan':
+            return parallel_plan(db,args.root,args.output_dir,args.file,args.request,confirm=_cli_confirm,
+                                 independent=args.independent,executable=codex_sol_for(args.state),snapshot=args.snapshot)
+        if args.project_action=='repair-plan':
+            if args.codex_sol:
+                return repair_plan(db,args.id,args.file,args.request,confirm=_cli_confirm,
+                                   executable=codex_sol_for(args.state))
+            return repair_plan(db,args.id,args.file,args.request,infer=infer_for(args.state,'code'))
         if args.project_action=='edit-run':
             return run(db,args.id,args.approval)
         if args.project_action=='test-run':

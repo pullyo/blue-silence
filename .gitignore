@@ -10,3 +10,4 @@ __pycache__/
 /.venv-dev/
 /.pytest_cache/
 /.ruff_cache/
+/native/blusil-core/target/

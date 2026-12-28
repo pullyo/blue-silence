@@ -90,3 +90,77 @@ class ProjectWorkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             test_run(self.db,p['id'],r['test_approval'],trusted=True)
         self.assertEqual(test_run(self.db,p['id'],q['test_approval'],trusted=True)['status'],'TESTS_PASSED')
+
+    def failed_plan(self):
+        from ownerchef.project_work import create, run, test_run
+        calls=[{'tool':'project.replace','arguments':{'path':'calc.py','before':'return a+b','after':'return a-b'}},
+               {'tool':'project.replace','arguments':{'path':'label.py','before':'"old"','after':'"new"'}}]
+        plan=create(self.db,self.repo,self.out,['calc.py','label.py'],'fix calculation and label',
+                    infer=lambda _:json.dumps({'calls':calls}))
+        copied=run(self.db,plan['id'],plan['approval'])
+        failed=test_run(self.db,plan['id'],copied['test_approval'],trusted=True)
+        self.assertEqual(failed['status'],'TESTS_FAILED')
+        return failed
+
+    @staticmethod
+    def repair_editor(raw):
+        packet=json.loads(raw)
+        assert len(raw)<=8000
+        assert packet['prior_test_failure']['trust']=='untrusted_test_output'
+        assert packet['prior_test_failure']['returncode']!=0
+        assert [x['path'] for x in packet['project_edit_scope']]==['calc.py']
+        assert any('return a-b' in x['text'] for x in packet['project_edit_scope'][0]['preview'])
+        return json.dumps({'calls':[{'tool':'project.replace','arguments':{'path':'calc.py','before':'return a-b','after':'return a*b'}}]})
+
+    def test_failed_project_repair_preserves_other_edit_and_requires_fresh_approval(self):
+        from ownerchef import project_work as work
+        parent=self.failed_plan()
+        artifact=Path(parent['receipt']['artifact'])
+        before=set(self.out.iterdir())
+        repair=work.repair_plan(self.db,parent['id'],['calc.py'],'fix calculation',infer=self.repair_editor)
+        self.assertEqual(repair['status'],'WAITING_APPROVAL')
+        self.assertEqual(set(self.out.iterdir()),before)
+        self.assertEqual(repair['plan']['write_scope'],['calc.py'])
+        self.assertEqual(repair['plan']['repair']['parent_job'],parent['id'])
+        with self.assertRaises(ValueError):
+            work.repair_plan(self.db,parent['id'],['calc.py'],'duplicate',infer=self.repair_editor)
+        with self.assertRaises(ValueError):
+            work.run(self.db,repair['id'],parent['plan_sha256'])
+        copied=work.run(self.db,repair['id'],repair['approval'])
+        self.assertEqual(copied['status'],'VERIFIED_COPY')
+        new=Path(copied['receipt']['artifact'])
+        self.assertNotEqual(new,artifact)
+        self.assertIn('return a*b',(new/'calc.py').read_text())
+        self.assertIn('"new"',(new/'label.py').read_text())
+        self.assertIn('return a-b',(artifact/'calc.py').read_text())
+        self.assertIn('return a+b',(self.repo/'calc.py').read_text())
+        self.assertIn('"old"',(self.repo/'label.py').read_text())
+        self.assertEqual(work.test_run(self.db,repair['id'],copied['test_approval'],trusted=True)['status'],'TESTS_PASSED')
+        self.assertEqual(work.status(self.db,parent['id'])['status'],'TESTS_FAILED')
+        with self.assertRaises(ValueError):
+            work.repair_plan(self.db,repair['id'],['calc.py'],'again',infer=self.repair_editor)
+
+    def test_repair_rejects_out_of_scope_and_parent_tampering(self):
+        from ownerchef import project_work as work
+        parent=self.failed_plan()
+        with self.assertRaises(ValueError):
+            work.repair_plan(self.db,parent['id'],['tests/test_calc.py'],'rewrite test',infer=self.repair_editor)
+        repair=work.repair_plan(self.db,parent['id'],['calc.py'],'fix calculation',infer=self.repair_editor)
+        (Path(parent['receipt']['artifact'])/'label.py').write_text('tampered')
+        before=set(self.out.iterdir())
+        self.assertEqual(work.run(self.db,repair['id'],repair['approval'])['status'],'BLOCKED')
+        self.assertEqual(set(self.out.iterdir()),before)
+
+    def test_repair_requires_failed_parent_and_bounds_retry(self):
+        from ownerchef import project_work as work
+        parent=self.plan()
+        with self.assertRaises(ValueError):
+            work.repair_plan(self.db,parent['id'],['calc.py'],'repair',infer=self.repair_editor)
+        parent=self.failed_plan()
+        repair=work.repair_plan(self.db,parent['id'],['calc.py'],'bad repair',
+            infer=lambda _:json.dumps({'calls':[{'tool':'project.replace','arguments':{'path':'calc.py','before':'return a-b','after':'return a+b'}}]}))
+        copied=work.run(self.db,repair['id'],repair['approval'])
+        failed=work.test_run(self.db,repair['id'],copied['test_approval'],trusted=True)
+        self.assertEqual(failed['status'],'TESTS_FAILED')
+        with self.assertRaises(ValueError):
+            work.repair_plan(self.db,failed['id'],['calc.py'],'again',infer=self.repair_editor)

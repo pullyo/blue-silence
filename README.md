@@ -72,7 +72,7 @@ flowchart TB
 | 4. Doma | Task cards, scope, dependencies |
 | 5. Execution | Worker, model adapter, registered tools, skills, MCP, receipts |
 | 6. Independent verification | Scope, snapshot, structure, approved test evidence |
-| 7. Shared data and memory | SQLite, facts, progress graph, context archive, traces, 2 KB bookmark; Kimchi Master is connected in the synthetic lane |
+| 7. Shared data and memory | SQLite, facts, progress graph, context archive, traces, 2 KB bookmark; Kimchi Master is connected in the synthetic and narrow verified text-skill lanes |
 
 ### Component status
 
@@ -84,9 +84,9 @@ flowchart TB
 | **Workers and tools** | Mock worktree jobs; bounded document/file tools | Implemented within defined scopes |
 | **Verifier** | Snapshot, structural and separately approved test evidence | Implemented within each path |
 | **Steering** | Pause, resume, cancel and safe-boundary intervention | Partial; no live model interrupt |
-| **Kimchi Master** | Review, reuse and retire verified memories | Synthetic receipt, approval and bounded recall integration |
+| **Kimchi Master** | Review, reuse and retire verified memories | Synthetic receipt and narrow verified text-skill use; human review and bounded recall |
 
-Dashed feedback arrows describe the integration goal, not a general-purpose autonomous pipeline. Kimchi Master is connected only to the synthetic path, not real model or project workflows. [Design notes](docs/blusil-design-v02.md) · [Harvest design](docs/cake-architecture.md) · [Doma design](docs/dynamic-planning.md) · [Memory design](docs/kimchi-master.md).
+Dashed feedback arrows describe the integration goal, not a general-purpose autonomous pipeline. Kimchi Master is connected to the synthetic path and independently verified first-party text-skill uses; general model and project memory remains unconnected. [Design notes](docs/blusil-design-v02.md) · [Harvest design](docs/cake-architecture.md) · [Doma design](docs/dynamic-planning.md) · [Memory design](docs/kimchi-master.md).
 
 ## Quick start
 
@@ -99,6 +99,51 @@ cd blue-silence
 ```
 
 At the `blusil ❯` prompt, enter a natural-language request for registered tools if an optional local model is configured. Use `/demo` explicitly for the no-model synthetic demonstration, `/status` for jobs, and `/inspect <job-id>` for evidence. An empty Enter starts no work.
+
+### Quick setup wizard
+
+```sh
+./blusil setup
+./blusil setup --show
+./blusil chat --request "Hello, Saku"
+./blusil project session   # if a default project and output were selected
+```
+
+On the first interactive launch of `./blusil`, choose English (default), Korean, Japanese, Traditional Chinese (Taiwan),
+Spanish, French or Brazilian Portuguese before
+the setup wizard opens. The selected language is saved only with the final YES
+and retained on restart. Setup and the startup home screen support all seven
+languages; older task-specific messages may still appear in Korean. Use
+`./blusil shell` for the explicit legacy console without automatic onboarding.
+The setup wizard discovers local model folders and lets you select
+separate conversation, code, document and reasoning/tool-planning profiles.
+Conversation is reserved for Saku: select a locally installed Saku release
+folder, or leave conversation disabled until one is available. Specialist roles
+remain independent; no other model is substituted for Saku. Folder naming
+identifies candidates, not their provenance or runtime compatibility.
+Interactive terminals show one setting at a time (nine steps, including review);
+redirected input/output retains a plain, append-only transcript.
+Use Up/Down and Enter in model and permission menus; Escape cancels the
+wizard, and settings still require an explicit YES on the final page.
+With a configuration, ordinary console input is classified by Saku and routed
+to conversation, code, document or reasoning. Answer-only requests go to the
+selected specialist without tools. Actual project/file/tool work uses the
+existing scoped plan, approval and independent verification path; ambiguous
+requests ask for clarification instead of executing. Selected workspaces
+remain explicit and no model can choose paths or grant permissions.
+The Saku conversation adapter uses an installed local oMLX CLI in a temporary,
+loopback-only server, with per-request output-character constraints for all
+seven configured locales. Korean mode blocks Han characters, declines explicit
+Han output requests, and allows translation into Korean; Japanese and Taiwan
+Traditional Chinese allow their needed characters. Script constraints do not
+prove language quality or distinguish every Simplified/Traditional character.
+No unguarded conversation fallback is used. The owned Saku session is released
+before a specialist loads, and when the console exits. Local MLX specialist
+paths are replaceable independently.
+The generic Codex CLI, Claude Code and API profiles remain pending. **Codex
+Sol** is a separate code-role choice for project proposals. The project policy
+controls whether Blue Silence can make copies and run tests. The offline core
+and legacy local configuration also work without setup.
 
 ### Reproduce the offline synthetic workflow
 
@@ -118,11 +163,31 @@ Expected lifecycle: `READY_TO_VERIFY → VERIFIED`. Two ready mock cards can run
 | HWPX document | `./blusil document original.hwpx --list` or console `/document` | Approved text replacement in a copy; structural checks, not meaning or visual layout |
 | Selected text/code | Console `/agent "example.py" "./output"` | Unique exact replacement; original preserved; Python/JSON syntax checks |
 | Project exploration | `./blusil project map /path/to/repo` | Read-only tracked UTF-8 source; static Python relationships, not a complete runtime graph |
+| Project session | `./blusil project session /path/to/repo --output-dir /existing/output` | Natural-language goal, scoped plan, copy, separate test approval, guided one-round repair |
 | Project planning | `./blusil project plan /path/to/repo --request "fix total_price"`; console `/project-plan` | Proposed files, static dependencies, test references; separate scope, edit and test approval |
 | Project edits and tests | `./blusil project --help` | Up to four explicitly selected files in a copy; separate approval for a fixed unittest run on trusted code; no OS isolation |
+| Project repair | Console `/project-repair FAILED_JOB_ID calc.py` | One bounded, freshly approved repair from a failed verified copy; other changes and original preserved |
 | Tools, skills, MCP | `./blusil tools list`, `./blusil skills list`, `./blusil mcp list` | Registered tools; exact-call approval; external local MCP results remain unverified |
 
 The optional local model is configured in ignored `.env.document-model.json` with absolute paths to an existing MLX Python environment and local model. It proposes actions; it cannot grant execution permissions. See [tool, skill and MCP details](docs/tool-skill-mcp.md) and the [Korean usage guide](docs/guide.ko.md).
+
+### Codex Sol project proposals
+
+Choose **Codex Sol** in the code step of `./blusil setup` to use it for natural-language project work in the console and `project session`. Doma finds candidates locally by keyword. Name the tracked files in your goal to narrow the scope. For a one-off request, use console `/project-parallel <repo> <output>` or run:
+
+```sh
+./blusil project parallel-plan /path/to/repo --output-dir /existing/output \
+  --file calc.py --file label.py --request 'Multiply in calc.py and update the label in label.py' \
+  --independent
+```
+
+Use `--independent` only when you know the edits can be proposed in isolation. By default, two files run sequentially. Blue Silence defers a pair connected by a detected Python import path through indexed files. Static imports cover only part of the runtime graph. The command accepts one or two tracked UTF-8 files of at most 4 KiB each and one exact replacement per file. Larger or ambiguous requests need a narrower scope.
+
+Inspect the displayed goal and full selected file contents and enter **YES** to send them to OpenAI via the official Codex CLI using its existing ChatGPT login. Each worker receives only its own displayed packet. The separate reviewer receives the goal and exact proposed replacements. A malformed or timed-out worker can get one retry on the same packet. Declining stops before any Codex invocation, and resuming a saved job takes you back to local approval. Secret screening covers common patterns. Inspect the preview for credentials, private data and confidential content before approving it.
+
+The CLI must support the required flags and report ChatGPT authentication. Blue Silence fixes the requested model to `gpt-6.2-sol`, strips inherited API keys and endpoint overrides, and uses fresh empty working directories, ephemeral threads, read-only mode and disabled shell tools, hooks, plugins and subagents. Blue Silence rejects tool activity in the CLI event stream. It requires an installation reachable with the standard system or Homebrew executable paths for any wrapper dependencies. It refuses ambient `AGENTS.md` instructions in the default Codex home and temporary-directory ancestors. The installed CLI still uses the real home for authentication and can access resources allowed by the OS. These controls provide no verified OS read isolation. `network_enabled` remains false for arbitrary tools. The per-request Codex transport is the explicit exception.
+
+A successful review opens the existing exact-copy approval. Supply the returned job ID and its approval token to `project edit-run`. A verified copy returns a second token for `project test-run <id> --approval <token> --trust-project-code`. Run that command only on code you trust. `project edit-status <id>` includes sealed worker and reviewer thread IDs, requested model, token usage reported by the CLI, input/output hashes and overlap measured locally for worker subprocesses. The review verdict binds to the exact candidate. Test results come from the separately approved local unittest run. For a failed tested copy, `project repair-plan --codex-sol <id> --file <path> --request <goal>` requests fresh transfer, copy and test approvals for a scoped repair. Test logs stay local.
 
 ### Recovery and context
 
@@ -146,9 +211,11 @@ SQLite retains intent, receipts, progress, and an indexed context archive (FTS5 
 python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 ```
 
-Local validation of Kimchi Master integration: **283 tests passed** (Python 3.15.2), and Ruff passed. See live [GitHub Actions](https://github.com/pullyo/blue-silence/actions) for each OS/Python matrix status; [historical CI and PTY evidence](docs/ci-validation.md) is recorded separately. A passed synthetic test is not proof of universal agent reliability.
+Local validation after adding the opt-in Codex Sol project workflow: **391 tests passed** (Python 3.15.2), and Ruff passed. On December 27, 2026, a disposable real CLI project run used two distinct actual Sol workers (3.71 seconds of observed subprocess overlap), a third independent Sol review (PASS), and three passing trusted unittest tests. The source snapshot and test files were unchanged. A separate Korean natural-language project session demonstrated 4.18 seconds of worker overlap and paused without writing before exact approval. These are bounded local demonstrations, not a production reliability or OS-isolation claim. See live [GitHub Actions](https://github.com/pullyo/blue-silence/actions) for each OS/Python matrix status; [historical CI and PTY evidence](docs/ci-validation.md) is recorded separately. A passed synthetic test is not proof of universal agent reliability.
 
-**Still in development:** unified selective recovery across real tool paths, fully dynamic work decomposition, live interruption, memory in real model and project workflows, and OS-level isolation. There is no arbitrary shell execution by the model. Run project tests only in explicitly trusted code; a copied directory is not a security sandbox. No measured general model-token or cost-saving claim is made.
+**Rust migration, phase 1:** The optional native scheduler is now built and connected to real Codex Sol parallel project work. Local validation: 407 Python tests, 2 Rust executable tests, 3.808 seconds of actual two-worker overlap, distinct independent review, and three passing copy tests. See [native build, protocol and remaining scope](docs/rust-migration.md).
+
+**Still in development:** unified selective recovery across real tool paths, fully dynamic work decomposition, live interruption, general memory in real model and project workflows, and OS-level isolation. There is no arbitrary shell execution by the model. Run project tests only in explicitly trusted code; a copied directory is not a security sandbox. No measured general model-token or cost-saving claim is made.
 
 ## Project layout
 
@@ -163,6 +230,10 @@ Local validation of Kimchi Master integration: **283 tests passed** (Python 3.15
 | `tests/`, `examples/`, `docs/` | Tests, demos and detailed documentation |
 
 Previously named KIMJANG (김장). The legacy `./kimjang` command, `python3 -B -m ownerchef`, internal package, `.owner-chef-state`, and stored format identifiers remain for compatibility.
+
+### Registered skill lifecycle
+
+Explicitly register a local SKILL.md with task and keyword metadata; the local agent selects matching guidance, and the interactive Doma review binds the same version to its edit plan. Reviewed verified first-party text-tool uses can be recalled as bounded advisory evidence only. No scripts are executed from skills, and no automatic permission is granted. [Skill commands and limitations](docs/tool-skill-mcp.md#5-registered-skill-lifecycle-and-project-integration).
 
 ## License
 

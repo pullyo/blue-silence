@@ -3,7 +3,7 @@ import json
 from pathlib import PurePosixPath
 import re
 
-from . import project_cake as cake
+from . import project_cake as cake, skill_registry as skills
 from .agent_runtime import _valid_request, infer_local
 from .mcp_bridge import _decode
 from .project_work import MAX_EDITS
@@ -24,7 +24,12 @@ def _seal(result):
     return result | {"preview_sha256": digest(canonical(result))}
 
 
-def propose(root, request, *, infer=None, heuristic=False):
+def propose_sol(root, request):
+    """Find local candidates before any external transfer or scheduling decision."""
+    return propose(root, request, heuristic=True)
+
+
+def propose(root, request, *, infer=None, heuristic=False, registered_skills=()):
     """Propose up to four tracked write candidates, not an approved edit plan.
 
     A model is optional; lexical mode explicitly suggests candidate files rather
@@ -44,7 +49,9 @@ def propose(root, request, *, infer=None, heuristic=False):
         rows = {row["path"]: row for row in matches}
         matches = [rows[path] if path in rows else cake._entry(p, path) | {"hit_lines": []}
                    for path in sorted(explicit)]
+    skill = skills.choose("project", request, registered_skills)
     packet = {
+        "skill_guidance": skills.guidance(skill) if skill else None,
         "request": request, "project_plan_candidates": [],
         "snapshot_sha256": p.snapshot_sha256, "source_trust": "untrusted_project",
     }
@@ -71,6 +78,7 @@ def propose(root, request, *, infer=None, heuristic=False):
     result = cake._base(p) | {
         "schema": "project-doma-preview/v1", "mode": "PREVIEW_ONLY",
         "goal": request, "planner": "lexical" if heuristic else "local_model",
+        "skill": skill.metadata() if skill else None,
         "status": "PROPOSED", "cards": [], "proposed_write_scope": [],
         "model_input_bytes": 0, "unknowns": ["UNKNOWN_RUNTIME_DEPENDENCIES",
                                              "UNKNOWN_UNINDEXED_FILES_OR_ASSETS"],

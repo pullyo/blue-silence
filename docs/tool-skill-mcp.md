@@ -41,7 +41,7 @@ References: [MCP 2026-07-28 tools](https://modelcontextprotocol.io/specification
 ## 4. Local natural-language agent
 
 Run `./blusil` and type a natural-language request, for example:
-`"블루실 도구"의 글자 수와 SHA-256을 계산해 줘`. The installed local
+`"블루씰 도구"의 글자 수와 SHA-256을 계산해 줘`. The installed local
 model selects registered tools and exact arguments, then presents a plan.
 Type YES to approve only that plan. For a selected HWPX use
 `/agent "source.hwpx" "output-folder"`. `/agent-status JOB_ID` displays
@@ -113,3 +113,146 @@ formats receive only byte-level verification, not semantic or syntax validation.
 A follow-up inherits the verified copy and must be approved again. No arbitrary
 code execution, multi-file project editing, shell access or runtime test execution
 is granted by this adapter.
+
+## 5. Initial setup and model profiles
+
+On the first interactive `./blusil` launch, or when running `./blusil setup`
+or `/setup`, choose English (default), Korean, Japanese, Traditional Chinese (Taiwan),
+Spanish, French or Brazilian Portuguese before the nine setup pages. This
+preference is included in the final confirmed settings; existing older files
+without a language remain Korean. Explicit `./blusil shell` bypasses automatic
+onboarding. Language support currently covers setup and the startup home screen. The wizard finds models next
+to the existing MLX configuration, recommends an installed Saku 4-bit model
+for chat and the previously configured model for specialist roles, and also
+accepts explicit model paths. The conversation role accepts only Saku release
+folders (or disabled); the known Saku vision helper is excluded. No specialist
+model is substituted when Saku is absent. Folder names and file presence are
+not proof of provenance or runtime compatibility.
+Interactive terminals display nine separate pages and restore the prior terminal
+screen on save, cancellation or error; redirected streams remain append-only.
+Model and permission menus support arrow navigation, scrolling, and Escape to
+cancel. Final saving still requires a separately typed YES.
+A confirmed setup saves a local owner-only settings file in the selected state;
+re-running setup changes the settings only after confirmation. `setup --show`
+reads them without running a model. The configured ordinary console uses a
+bounded Saku classifier with eight exact categories. It separates conversation
+and text-only specialist answers from explicit project, document and registered
+tool tasks. A category has no execution authority: user-selected source paths,
+exact-call approvals and independent receipts still govern execution. Ambiguous
+requests are clarified. Explicit `/agent` and project sessions remain available.
+The installed macOS oMLX CLI is used only through a temporary authenticated
+loopback server for Saku. Per-request grammar and a separate output check apply
+the selected locale's script constraints; explicit prohibited Korean Han output
+requests receive deterministic refusals without loading a different model.
+The owned session closes before a specialist loads or at console exit. No
+unguarded model or paid fallback runs if the local adapter is unavailable.
+These constraints are not proof of factuality, complete language identification,
+or exact Simplified/Traditional Chinese orthography.
+
+Codex CLI, Claude Code and named API environment variables can be selected for
+future adapters. This version records those profiles as pending and refuses
+inference through them. Do not enter credentials into the wizard. Use provider
+login mechanisms separately. No external network model adapter or automatic paid fallback
+is enabled. Existing built-in tools, registered skills and separately trusted
+local MCP support retain their explicit approval policies; this wizard does not
+configure or sandbox an external MCP server.
+
+The optional project workspace permits `./blusil project session` without paths.
+Project policies: approved-copy (separate edit and test approvals), plan-only
+(no project copy/test execution), and strong-isolation-pending (also no execution
+until a real isolation adapter exists). These checks cover project CLI and
+interactive project workflows, not an OS-level boundary or a global tool policy.
+
+## 6. Selected-project natural language session
+
+```sh
+./blusil project session /path/to/repo --output-dir /existing/output
+```
+
+Select a real local Git worktree and an existing output directory outside it
+once. Type a project goal as natural language, not a shell command. Harvest and
+Doma propose the files and cards, then display a scope review. Exact copy edits
+and the trusted fixed unittest run require separate YES confirmations. If the
+tests fail, the console displays the bounded failure output and previously
+edited files; select only the files to rework by number, or press Enter to stop.
+The original goal and verified failed-copy evidence are retained. One additional
+clarification is accepted if required, without widening the selected scope.
+The repair proposal and its test run both need fresh approval. A second failed
+round stops; no work is silently replayed. The original project and previous
+copy remain unchanged. This is a bounded human-in-the-loop session, not a
+fully autonomous agent, a parallel scheduler, or an OS sandbox. The default
+non-project console remains the general tool/chat entry point.
+
+## 7. Registered skill lifecycle and project integration
+
+A skill is an explicitly imported, immutable guidance snapshot in the same
+local SQLite state, not an executable plugin. The user chooses a task category
+(document, file, text, project) and up to eight keywords. No automatic scanning
+of installed skill directories or scripts occurs.
+
+```sh
+./blusil skills register examples/skills/text-check/SKILL.md --task text --keyword '글자 수' --keyword 'SHA-256'
+./blusil skills list
+./blusil skills show text-check
+./blusil skills select --task text --request '"한글 test"의 글자 수를 계산해 줘'
+./blusil
+```
+
+Natural-language agent requests automatically use a matching registered skill.
+The bounded lexical matcher selects at most one skill in the task category;
+equal highest scores abstain, unrelated skills are omitted, and the built-in
+document fallback remains available when no registered skill matches. This is
+not semantic model-based skill discovery or multi-skill composition. Registration
+supports 32 names and 32 revisions per name; `--replace` explicitly creates a new
+revision, `skills versions NAME` lists history, and `skills disable NAME` removes
+an active selection without deleting the history. The source file is not changed.
+The approved plan binds the skill name, raw content hash, task, keywords and
+revision. Inactive or changed registered skills block pending execution.
+
+Project Doma receives selected guidance inside the same 8,000-byte model budget.
+The interactive `/project-plan` path carries the reviewed skill binding into the
+exact edit proposal; no skill may add a file or approve a tool. The CLI project
+edit-plan independently selects a currently active skill and displays its
+binding for its own review. Copy verification and the separately approved fixed
+trusted unittest run remain distinct. Real project parallel card scheduling
+and unattended selective repair are not implemented. A failed project test can now be followed by one bounded
+human-selected repair proposal:
+
+```sh
+./blusil project repair-plan FAILED_JOB_ID --file calc.py --request 'Fix the failed calculation'
+# Review the exact new edit and approve it once:
+./blusil project edit-run REPAIR_JOB_ID --approval TOKEN
+# Review the new copy and separately approve the fixed unittest command:
+./blusil project test-run REPAIR_JOB_ID --approval TEST_TOKEN --trust-project-code
+```
+
+Console: `/project-repair FAILED_JOB_ID calc.py`. The tool uses the previously
+verified copied files and a bounded untrusted excerpt of the test failure;
+the original Git worktree and failed copy remain unchanged. Only previously
+edited, explicitly selected paths can be repaired. Unselected edits carry
+over unchanged; the controller rechecks the parent copy, source snapshot,
+plan and receipt hashes before proposing, creating the next copy, and testing.
+The parent has at most one repair child; a failed child cannot recurse. The
+new copy and its fixed unittest execution both require fresh approvals, and
+test failure never grants new authority or proves a particular file is at
+fault.
+
+### Verified skill-use memory (first-party text tools only)
+
+```sh
+./blusil skills evidence text-check
+./blusil skills review AGENT_JOB_ID --decision keep
+```
+
+Only a completed, independently recomputed first-party text.stats/text.sha256
+agent job with a registered text skill becomes a memory candidate. The original
+sealed plan and receipt hashes are rechecked and the results recomputed on
+recall. The candidate is pending until an explicit KEEP decision; DEFER and
+DROP decisions are also retained. KEEP expires after 30 days, and a disabled or
+changed revision cannot be recalled. At most three reviewed verified uses of
+that exact revision are summarized as advisory evidence in a later tool plan.
+No raw logs or free-form model claims are injected. A verified use is evidence
+of an outcome, **not** causal proof that the skill improved model performance.
+Project/test memory, automatic skill promotion and general learning are not
+implemented. This narrow lane does not alter the synthetic Kimchi Master
+invariants or grant execution authority.

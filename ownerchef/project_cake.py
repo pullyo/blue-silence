@@ -310,6 +310,9 @@ def configure(parser):
     sub=parser.add_subparsers(dest='project_action',required=True)
     from . import project_work
     project_work.configure(sub)
+    session=sub.add_parser('session',help='interactive natural-language selected project session')
+    session.add_argument('root',nargs='?')
+    session.add_argument('--output-dir')
     plan=sub.add_parser('plan',help='read-only real-project Doma card proposal')
     plan.add_argument('root')
     plan.add_argument('--request',required=True)
@@ -328,14 +331,20 @@ def configure(parser):
             cmd.add_argument('--request',required=True)
 
 def cli(args):
-    if args.project_action in {'edit-plan','edit-run','test-run','edit-status','edit-cancel','edit-pause','edit-resume'}:
+    if args.project_action in {'edit-plan','parallel-plan','repair-plan','edit-run','test-run','edit-status','edit-cancel','edit-pause','edit-resume'}:
         from . import project_work
         return project_work.cli(args)
     if args.project_action=='plan':
-        from .project_doma import propose
-        return propose(args.root,args.request,heuristic=args.heuristic)
+        from .project_doma import propose,propose_sol,infer_local
+        from .skill_registry import read_catalog
+        from .setup_wizard import codex_sol_for,infer_for
+        if codex_sol_for(args.state):
+            return propose_sol(args.root,args.request)
+        return propose(args.root,args.request,heuristic=args.heuristic,registered_skills=read_catalog(args.state),
+                       infer=infer_for(args.state,'code',fallback=infer_local))
     if args.project_action=='explore':
-        return explore(args.root,args.request)
+        from .setup_wizard import infer_for
+        return explore(args.root,args.request,infer=infer_for(args.state,'code'))
     p=load_project(args.root)
     if args.project_action=='map':
         return overview(p,args.limit)

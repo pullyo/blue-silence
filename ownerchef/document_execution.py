@@ -286,7 +286,9 @@ def cli(args):
             from .document_advisor import propose
             from .skill_registry import select_skill, load_skill
             skill = load_skill(args.skill_file) if args.skill_file else select_skill("document")
-            job_plan = propose(source, args.request, output, skill=skill)
+            from .setup_wizard import local_config_for
+            job_plan = propose(source, args.request, output, skill=skill,
+                               config=local_config_for(args.state,'document'))
         else:
             if args.skill_file:
                 raise ValueError("--skill-file requires --request")

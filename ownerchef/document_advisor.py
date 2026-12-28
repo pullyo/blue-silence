@@ -97,7 +97,7 @@ def build_payload(request, entries, skill):
     return payload
 
 
-def propose(source, request, output_dir, *, skill=None):
+def propose(source, request, output_dir, *, skill=None, config=None):
     if not isinstance(request,str) or not request.strip() or len(request.encode("utf-8")) > 1500 or any(unicodedata.category(c).startswith("C") for c in request):
         raise ValueError("자연어 요청은 1500 UTF-8 바이트 이내로 입력하세요.")
     original = doc.source_bytes(source)
@@ -106,7 +106,8 @@ def propose(source, request, output_dir, *, skill=None):
     from .skill_registry import select_skill
     payload = build_payload(request, entries, skill if skill is not None else select_skill("document"))
     try:
-        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+        if config is None:
+            config = json.loads(CONFIG.read_text(encoding="utf-8"))
         python = Path(config["python"])
         model = Path(config["model"])
         if not python.is_absolute() or not python.is_file() or not model.is_absolute() or not model.is_dir():

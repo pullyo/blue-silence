@@ -31,7 +31,7 @@ def start_pty(columns=100, reduced=False, rows=30, commands=b"/exit\n", wait_aft
     if reduced:
         env["OWNER_CHEF_NO_MOTION"]="1"
     state = tempfile.TemporaryDirectory(prefix="ownerchef-pty-")
-    child = subprocess.Popen([sys.executable,"-B","-m","ownerchef","--state",str(Path(state.name) / "state")],
+    child = subprocess.Popen([sys.executable,"-B","-m","ownerchef","--state",str(Path(state.name) / "state"),"shell"],
         cwd=ROOT, stdin=slave, stdout=slave, stderr=slave, env=env)
     os.close(slave)
     raw = b""

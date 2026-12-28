@@ -2,7 +2,7 @@
 
 <img src="docs/legacy-artwork.png" alt="Blue Silence (BluSil) 대표 이미지" width="280" />
 
-# Blue Silence (BluSil)
+# Blue Silence (BluSil) · 블루씰
 
 **계획과 실행, 검수를 분리하는 에이전트 통제 계층**
 
@@ -72,7 +72,7 @@ flowchart TB
 | 4. Doma | 작업 카드, 범위, 의존 관계 |
 | 5. 실행 | Worker, 모델 어댑터, 등록 도구, 스킬, MCP, 영수증 |
 | 6. 독립 검수 | 범위, 스냅샷, 구조, 승인된 테스트 증거 |
-| 7. 공통 데이터·기억 | SQLite, 사실, 진행 그래프, 문맥 보관함, Trace, 2KB 책갈피; Kimchi Master는 합성 경로 연결 |
+| 7. 공통 데이터·기억 | SQLite, 사실, 진행 그래프, 문맥 보관함, Trace, 2KB 책갈피; Kimchi Master는 합성 및 검증된 텍스트 스킬 사용 경로 연결 |
 
 ### 구성별 구현 상태
 
@@ -84,9 +84,9 @@ flowchart TB
 | **Workers / Tools** | 모의 작업 및 제한된 실제 문서·파일 편집 | 정해진 범위에서 구현 |
 | **Verifier** | 스냅샷, 구조 및 별도 승인 테스트 검증 | 각 작업 경로에서 구현 |
 | **Steering** | 안전한 경계에서 중단·재개·취소 | 부분 구현; 실시간 모델 중단 미지원 |
-| **Kimchi Master** | 검증된 기억의 심사·재사용·폐기 | 합성 검수 증거·승인·제한 회수 연결 |
+| **Kimchi Master** | 검증된 기억의 심사·재사용·폐기 | 합성 검수와 검증된 실제 텍스트 스킬 사용의 제한 회수 연결 |
 
-위 그림의 점선은 통합 목표를 나타냅니다. 실제 작업 유형별로 지원 범위가 다르며 Kimchi Master는 합성 경로에만 연결되며 실제 모델·프로젝트의 기억은 미연결입니다. [통합 설계](docs/blusil-design-v02.md) · [수확 설계](docs/cake-architecture.md) · [도마 설계](docs/dynamic-planning.md) · [기억 설계](docs/kimchi-master.md).
+위 그림의 점선은 통합 목표를 나타냅니다. 실제 작업 유형별로 지원 범위가 다르며 Kimchi Master는 합성 경로 및 제한된 검증된 실제 텍스트 스킬 사용에 연결되며, 일반 모델·프로젝트 기억은 미연결입니다. [통합 설계](docs/blusil-design-v02.md) · [수확 설계](docs/cake-architecture.md) · [도마 설계](docs/dynamic-planning.md) · [기억 설계](docs/kimchi-master.md).
 
 ## 시작하기
 
@@ -99,6 +99,41 @@ cd blue-silence
 ```
 
 `blusil ❯`에서 선택적 로컬 모델 설정 후 자연어로 등록 도구를 요청할 수 있습니다. 모델 없이 합성 데모만 실행하려면 `/demo`를 입력하세요. `/status`는 작업 현황, `/inspect <작업 ID>`는 검수 증거를 표시합니다. 빈 Enter는 작업을 시작하지 않습니다.
+
+### 간편 초기 설정
+
+```sh
+./blusil setup
+./blusil setup --show
+./blusil chat --request "사쿠야, 안녕"
+./blusil project session   # 기본 프로젝트를 설정한 경우
+```
+
+최초 `./blusil` 터미널 실행 시 English(기본값), 한국어, 일본어, 대만 번체 중국어,
+스페인어, 프랑스어 또는 브라질 포르투갈어를 먼저 선택합니다.
+선택 언어는 마지막 YES에서만 저장되며 재실행할 때 유지됩니다.
+설정·시작 화면은 일곱 언어를 지원하고, 기존 일부 작업 메시지는 한국어로 표시될 수 있습니다.
+명시적 레거시 콘솔은 `./blusil shell`로 열 수 있습니다.
+기본 대화는 사쿠로 고정하며, 설치된 사쿠 버전 중에서 선택할 수 있습니다.
+사쿠가 없으면 대화를 비활성화할 수 있으며 다른 모델로 자동 대체하지 않습니다.
+코딩·문서·추론/도구 계획 모델은 별도로 지정합니다. 폴더 이름은 후보 식별
+기준이며 모델 출처나 실제 실행 가능 여부를 보증하지 않습니다.
+실제 터미널에서는 확인 화면을 포함한 9단계를 한 항목씩 표시하며,
+입출력이 리디렉션된 환경에서는 화면을 지우지 않습니다.
+모델 및 실행 권한은 방향키(↑↓)로 이동하고 Enter로 선택합니다.
+Esc는 설정을 취소하며, 마지막 화면에서 YES를 입력해야 저장됩니다.
+설정 후 일반 자연어 입력은 사쿠가 대화·코딩·문서·추론 요청으로 분류합니다.
+답변만 필요한 경우 해당 전문 모델이 답하며, 실제 프로젝트·문서·도구 작업은
+선택된 범위와 기존 승인·독립 검수 절차를 사용합니다. 애매한 요청은 재확인하며
+분류 결과만으로 파일이나 도구 실행 권한을 부여하지 않습니다.
+사쿠 대화는 설치된 로컬 oMLX에서 임시 루프백 서버를 사용하고, 선택한 7개
+언어별 문자 제약을 생성 시점에 적용합니다. 한국어에서 한자 출력 요청은
+거절하고, 한국어 번역을 허용합니다. 일본어와 대만 번체는 필요한 문자를
+허용하되 문자 제약 자체가 언어 정확도나 간체·번체 구분을 보증하지 않습니다.
+전문 모델 실행 전과 콘솔 종료 시 소유한 사쿠 세션을 종료합니다.
+일반 Codex CLI·Claude Code·API 프로필은 연결 대기 상태로 유지합니다.
+**Codex Sol**은 프로젝트 수정 제안에 사용하는 별도의 코딩 모델 선택지입니다.
+프로젝트 정책에 따라 사본 생성과 테스트 실행을 제한할 수 있습니다.
 
 ### 오프라인 합성 데모 실행
 
@@ -118,11 +153,31 @@ state="$(mktemp -d)/state"
 | HWPX 문서 | `./blusil document original.hwpx --list` 또는 콘솔 `/document` | 승인된 텍스트를 사본으로 편집; 구조 검증, 의미·조판은 별도 확인 |
 | 코드·텍스트 파일 | 콘솔 `/agent "example.py" "./output"` | 정확히 일치하는 한 구간 수정, 원본 보존, Python/JSON 구문 확인 |
 | 프로젝트 탐색 | `./blusil project map /path/to/repo` | Git으로 추적되는 UTF-8 원문과 Python 정적 관계, 읽기 전용 |
+| 자연어 프로젝트 세션 | `./blusil project session /path/to/repo --output-dir /existing/output` | 자연어 목표 → 범위 검토 → 사본 수정 → 별도 테스트 승인 → 실패 시 제한된 재작업 |
 | 프로젝트 계획 | `./blusil project plan /path/to/repo --request "total_price 수정"`; 콘솔 `/project-plan` | 파일·정적 의존 관계·관련 테스트 제안, 범위·수정·테스트 별도 승인 |
 | 프로젝트 수정·테스트 | `./blusil project --help` | 명시적으로 선택한 최대 4개 파일의 사본 수정; 신뢰한 코드의 고정 unittest만 별도 승인 후 실행 |
-| 도구·스킬·MCP | `./blusil tools list`, `./blusil skills list`, `./blusil mcp list` | 등록 도구, 정확한 호출 승인; 외부 로컬 MCP 결과는 미검증 상태 |
+| 프로젝트 재작업 | 콘솔 `/project-repair 실패작업ID calc.py` | 검수 실패 사본에서 선택 파일만 한 번 재수정 제안, 나머지 변경 및 원본 유지, 새 승인 |
+| 도구·스킬·MCP | `./blusil tools list`, `./blusil skills list`, `./blusil mcp list` | 등록 도구·스킬 버전과 자동 선택, 정확한 호출 승인; 외부 로컬 MCP 결과는 미검증 상태 |
 
 선택적 로컬 모델은 Git에서 제외되는 `.env.document-model.json`에 기존 MLX Python 환경과 모델의 절대 경로를 지정합니다. 모델은 작업을 제안할 뿐 실행 권한을 부여할 수 없습니다. [도구·스킬·MCP 상세 사용법](docs/tool-skill-mcp.md) · [전체 한국어 사용 가이드](docs/guide.ko.md).
+
+### Codex Sol 프로젝트 수정 제안
+
+`./blusil setup`의 코딩 모델 단계에서 **Codex Sol**을 선택하면 콘솔과 `project session`에서 자연어로 이용할 수 있습니다. 도마는 키워드로 후보를 로컬에서 찾습니다. 요청에 추적 파일명을 넣으면 범위를 좁힐 수 있습니다. 한 번만 사용하려면 콘솔에서 `/project-parallel <저장소> <출력폴더>`를 실행하거나 다음 명령을 사용하세요.
+
+```sh
+./blusil project parallel-plan /path/to/repo --output-dir /existing/output \
+  --file calc.py --file label.py --request 'calc.py에서 곱셈으로 변경하고 label.py의 라벨을 수정' \
+  --independent
+```
+
+서로 독립적인 변경임을 확인했을 때만 `--independent`를 사용하세요. 기본값은 순차 실행이며, 추적된 파일의 Python import 관계에서 선행 관계가 확인되면 두 파일 요청을 보류합니다. 최대 두 개의 추적 UTF-8 파일(각 4 KiB 이하)에서 파일당 정확한 치환 한 건을 제안합니다.
+
+화면에 표시된 목표와 파일 내용을 검토한 다음 **YES**를 입력하면 기존 ChatGPT 로그인으로 공식 Codex CLI가 OpenAI에 전송합니다. 각 작업 세션에는 해당 파일과 목표만 전달하며, 별도 검수 세션에는 목표와 정확한 변경안을 전달합니다. 비밀이나 개인정보가 포함된 요청 또는 소스는 승인하지 마세요. 이전 작업을 재개하는 과정은 로컬 검토입니다.
+
+모델 요청은 `gpt-6.2-sol`로 고정합니다. 빈 임시 작업 폴더, 읽기 전용 모드, 임시 세션, 도구·후크·플러그인·하위 에이전트 비활성화를 사용합니다. 공식 CLI는 인증을 위해 기존 홈에 접근하며, OS 읽기 격리는 검증하지 않습니다. 별도 Codex 전송 승인 외 일반 도구의 `network_enabled`는 false입니다.
+
+독립 검수 통과 후 `project edit-run`으로 정확한 수정 사본을 별도 승인합니다. 그다음 `project test-run <ID> --approval <토큰> --trust-project-code`에서 신뢰하는 코드의 unittest 실행을 승인할 수 있습니다. `project edit-status <ID>`에서 세션 ID와 사용량, 해시, 로컬 실행 시간의 겹침, 검수 결과와 테스트 기록을 확인하세요. 검수 실패 사본은 `project repair-plan --codex-sol`로 선택 범위에 대한 새 전송 승인을 요청할 수 있으며 테스트 로그는 로컬에 남습니다.
 
 ### 작업 복구와 문맥 관리
 
@@ -146,9 +201,11 @@ SQLite에는 실행 의도, 영수증, 진행 기록 및 검색 가능한 문맥
 python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 ```
 
-김치 장인 합성 경로 연결 후 로컬 **283개 테스트 및 Ruff 통과** (Python 3.15.2). 환경별 최신 결과는 [GitHub Actions](https://github.com/pullyo/blue-silence/actions), 과거 기록은 [CI·PTY 검증 근거](docs/ci-validation.md)를 참고하세요. 합성 테스트 통과만으로 범용 실사용 성능을 입증하지는 않습니다.
+Codex Sol 프로젝트 병렬 실행 연결 후 로컬 **391개 테스트 및 Ruff 통과** (Python 3.15.2). 2026년 12월 27일 임시 프로젝트의 실제 CLI 실행에서 Sol 작업 세션 두 개가 3.71초 동안 겹쳐 실행됐고 별도 Sol 검수(PASS)와 신뢰된 unittest 3개를 통과했습니다. 원본 스냅샷과 테스트 파일은 보존됐습니다. 한국어 자연어 프로젝트 세션도 4.18초의 실행 중첩과 정확한 수정 승인 전 일시중지를 확인했습니다. 제한된 로컬 실증이며 범용 안정성이나 OS 격리를 증명하지는 않습니다. 환경별 최신 결과는 [GitHub Actions](https://github.com/pullyo/blue-silence/actions), 과거 기록은 [CI·PTY 검증 근거](docs/ci-validation.md)를 참고하세요. 합성 테스트 통과만으로 범용 실사용 성능을 입증하지는 않습니다.
 
-**아직 개발 중인 기능:** 실제 작업 경로를 잇는 선택적 순환, 범용 자동 작업 분해, 실행 중 실시간 중단, 실제 모델·프로젝트 기억 관리 및 OS 수준 격리. 모델이 임의 셸 명령을 실행할 수 없으며, 테스트 실행은 명시적으로 신뢰한 프로젝트에만 허용합니다. 사본 작업 공간은 보안 샌드박스가 아닙니다. 일반화된 토큰 절감이나 비용 절감 효과는 아직 측정·입증하지 않았습니다.
+**Rust 전환 1단계:** 실제 Codex Sol 병렬 프로젝트 작업에 Rust 스케줄러를 연결했습니다. 로컬 Python 407개·Rust 실행 파일 테스트 2개 통과, 실제 작업 두 개의 중첩 3.808초, 별도 독립 검수와 사본 테스트 3개 통과. [빌드 방법과 통신 규격, 남은 작업](docs/rust-migration.md)을 참고하세요.
+
+**아직 개발 중인 기능:** 실제 작업 경로를 잇는 선택적 순환, 범용 자동 작업 분해, 실행 중 실시간 중단, 범용 실제 모델·프로젝트 기억 관리 및 OS 수준 격리. 모델이 임의 셸 명령을 실행할 수 없으며, 테스트 실행은 명시적으로 신뢰한 프로젝트에만 허용합니다. 사본 작업 공간은 보안 샌드박스가 아닙니다. 일반화된 토큰 절감이나 비용 절감 효과는 아직 측정·입증하지 않았습니다.
 
 ## 소스 구성
 
@@ -163,6 +220,10 @@ python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 | `tests/`, `examples/`, `docs/` | 테스트, 합성 예시 및 상세 문서 |
 
 김장(KIMJANG)으로 변경했던 프로젝트 이름을 Blue Silence(BluSil)로 복원했습니다. 기존 `./kimjang`, `python3 -B -m ownerchef`, 내부 패키지명, `.owner-chef-state`, 저장 형식은 호환성을 위해 유지합니다.
+
+### 등록 스킬과 검증된 사용 기억
+
+SKILL.md를 명시적으로 등록하면 작업 유형·키워드에 맞는 스킬을 자동 선택하고, 대화형 도마 검토에서는 같은 버전을 수정안에 연결합니다. 독립 검수된 내장 텍스트 도구 사용만 심사 후 제한적으로 회수하며, 스킬의 스크립트를 실행하거나 승인 범위를 확장하지 않습니다. [스킬 명령과 제한 사항](docs/tool-skill-mcp.md#5-registered-skill-lifecycle-and-project-integration).
 
 ## 라이선스
 

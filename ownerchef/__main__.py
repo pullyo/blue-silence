@@ -49,12 +49,16 @@ def main(*, default_state=".owner-chef-state"):
     receiver.add_argument("report")
     sub.add_parser("ui", help="open the human-readable terminal board").add_argument("spec",nargs="?")
     sub.add_parser("shell", help="open the interactive Blue Silence console")
+    setup=sub.add_parser("setup",help="initial model and project setup wizard")
+    setup.add_argument("--show",action="store_true",help="read settings without changing them")
+    chat=sub.add_parser("chat",help="talk to the configured local conversation model")
+    chat.add_argument("--request",required=True)
     sub.add_parser("split", help="open a split console with local video").add_argument("--video")
     full = sub.add_parser("video", help="play the local video alone in the whole terminal")
     full.add_argument("--video")
     full.add_argument("--fit",action="store_true",help="show all of the image with black margins")
     from . import real_document, document_execution, tool_registry, skill_registry, mcp_bridge, agent_runtime, project_cake
-    project_cake.configure(sub.add_parser("project", help="read-only Cake exploration of a selected Git project"))
+    project_cake.configure(sub.add_parser("project", help="explore and propose changes to a selected Git project"))
     agent_runtime.configure(sub.add_parser("agent", help="select and execute explicitly approved bounded tool plans"))
     mcp_bridge.configure(sub.add_parser("mcp", help="discover and explicitly approve local MCP tools"))
     skill_registry.configure(sub.add_parser("skills", help="list and inspect bounded skills"))
@@ -63,14 +67,40 @@ def main(*, default_state=".owner-chef-state"):
     real_document.configure(sub.add_parser("document", help="preview or edit a real HWPX copy"))
     kimchi_runtime.configure(sub.add_parser("memory", help="review verified advisory memories"))
     args = parser.parse_args()
+    if args.command in {"setup","chat"}:
+        from . import setup_wizard
+        try:
+            if args.command=="chat":
+                print(json.dumps(setup_wizard.chat(args.state,args.request),ensure_ascii=False,indent=2))
+            elif args.show:
+                print(json.dumps(setup_wizard.show(args.state),ensure_ascii=False,indent=2))
+            else:
+                setup_wizard.run_wizard(args.state,choose_language=True)
+            return 0
+        except (ValueError,OSError) as exc:
+            print(json.dumps({"error":str(exc)},ensure_ascii=False),file=sys.stderr)
+            return 2
     if args.command == "project":
         try:
+            if args.project_action=="session":
+                from .setup_wizard import workspace_for
+                if args.root is None and args.output_dir is None:
+                    project=workspace_for(args.state)
+                    if project is None:raise ValueError("select a project and output directory or run setup")
+                elif args.root is None or args.output_dir is None:
+                    raise ValueError("both project and output directory are required")
+                else:
+                    project=(args.root,args.output_dir)
+                return console.main(args.state,project=project)
             result=project_cake.cli(args)
             print(json.dumps(result,ensure_ascii=False,indent=2))
             return 2 if result.get("status") in {"BLOCKED","TESTS_FAILED"} else 0
         except (ValueError,OSError) as exc:
             print(json.dumps({"error":str(exc)},ensure_ascii=False),file=sys.stderr)
             return 2
+        except KeyboardInterrupt:
+            print("Project request interrupted.",file=sys.stderr)
+            return 130
     if args.command == "agent":
         try:
             result=agent_runtime.cli(args)
@@ -91,7 +121,7 @@ def main(*, default_state=".owner-chef-state"):
         try:
             print(json.dumps(skill_registry.cli(args), ensure_ascii=False, indent=2))
             return 0
-        except (ValueError, OSError) as exc:
+        except (ValueError, OSError, sqlite3.Error) as exc:
             print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
             return 2
     if args.command == "tools":
@@ -132,7 +162,15 @@ def main(*, default_state=".owner-chef-state"):
         try:
             if args.command == "ui":
                 return ui.main(args.state,args.spec)
+            if terminal_default:
+                from . import setup_wizard
+                if setup_wizard.load_settings(args.state) is None:
+                    result=setup_wizard.run_wizard(args.state,choose_language=True)
+                    if result['status']!='SAVED':return 0
             return console.main(args.state)
+        except (ValueError,OSError) as exc:
+            print(str(exc),file=sys.stderr)
+            return 2
         except KeyboardInterrupt:
             print("\n중단했어요. 다음 실행에서 작업 상태를 확인하세요.")
             return 130

@@ -19,7 +19,8 @@ from . import real_document as doc, mcp_bridge as mcp, file_tools
 from .approval_gate import APPROVAL_TTL
 from .document_execution import DocumentController
 from .document_advisor import CONFIG, document_entries
-from .skill_registry import guidance, select_skill
+from . import skill_registry as skills
+from .skill_registry import guidance
 from .tool_registry import builtin_registry, file_registry
 
 MAX_INPUT=8000
@@ -47,13 +48,16 @@ def _valid_request(request):
         or any(unicodedata.category(c).startswith('C') for c in request)):
         raise ValueError('request must be 1–1500 UTF-8 bytes without control characters')
 
-def infer_local(payload):
+def infer_local(payload,*,config=None):
     if not isinstance(payload,bytes) or len(payload)>MAX_INPUT:
         raise ValueError('agent input limit exceeded')
     try:
-        with CONFIG.open('rb') as f: raw=f.read(8193)
-        if len(raw)>8192: raise ValueError('model configuration too large')
-        cfg=mcp._decode(raw)
+        if config is None:
+            with CONFIG.open('rb') as f: raw=f.read(8193)
+            if len(raw)>8192: raise ValueError('model configuration too large')
+            cfg=mcp._decode(raw)
+        else:
+            cfg=config
         python,model=Path(cfg['python']),Path(cfg['model'])
         if not python.is_absolute() or not python.is_file() or not model.is_absolute() or not model.is_dir():
             raise ValueError('local model paths unavailable')
@@ -65,6 +69,7 @@ def infer_local(payload):
         run=subprocess.run([str(python),'-I','-B',str(Path(__file__).with_name('agent_advisor_mlx.py')),str(model)],
                            input=payload,capture_output=True,timeout=120,env=env,check=False)
     except subprocess.TimeoutExpired as exc: raise ValueError('local tool selector timed out') from exc
+    if run.returncode==3:raise ValueError('전문 모델 답변이 완결되지 않았거나 길이 제한을 넘었습니다. 요청을 작게 나누어 다시 시도하세요.')
     if run.returncode!=0: raise ValueError('local tool selector failed: '+str(run.returncode))
     if len(run.stdout)>MAX_OUTPUT: raise ValueError('model output limit exceeded')
     return run.stdout.decode('utf-8')
@@ -142,7 +147,7 @@ def _payload(request,choices,source_data,skill,prior=None,source=None):
         packet=candidate
     return doc.canonical(packet)
 
-def build_plan(request,*,source=None,output=None,config_path=None,trusted=False,infer=infer_local,prior=None):
+def build_plan(request,*,source=None,output=None,config_path=None,trusted=False,infer=infer_local,prior=None,registered_skills=()):
     _valid_request(request)
     inherited = source is None and prior is not None and prior.get('source') is not None
     inherited_output = inherited and output is None
@@ -161,7 +166,8 @@ def build_plan(request,*,source=None,output=None,config_path=None,trusted=False,
     original=_read_source(source) if source else None
     if inherited and doc.digest(original)!=prior.get('source_sha256'):
         raise ValueError('STALE_OBSERVATION')
-    skill=select_skill('document') if _is_document(source) else None
+    task='document' if _is_document(source) else 'file' if source is not None else 'text'
+    skill=skills.choose(task,request,registered_skills)
     configs=_cfgs(config_path,trusted)
     choices=_catalog(original,output is not None,configs,source)
     selected=parse_selection(infer(_payload(request,choices,original,skill,prior,source)))
@@ -298,7 +304,7 @@ class AgentController:
         return self._result(job,row,plan)
 
     def create(self,request,**kwargs):
-        return self.persist(build_plan(request,**kwargs))
+        return self.persist(build_plan(request,registered_skills=skills.planning_catalog(self.db),**kwargs))
 
     def prior(self,job):
         # Only completed, receipt-checked states may feed another model turn.
@@ -360,7 +366,7 @@ class AgentController:
                 'output':plan['output'],'source_sha256':next_hash}
 
     def create_next(self,job,request,**kwargs):
-        return self.persist(build_plan(request,prior=self.prior(job),**kwargs))
+        return self.persist(build_plan(request,prior=self.prior(job),registered_skills=skills.planning_catalog(self.db),**kwargs))
 
     def persist(self,plan):
         if plan.get('status')=='CLARIFY': return plan
@@ -398,8 +404,8 @@ class AgentController:
                     raise ValueError('PRIOR_CHANGED')
             except (ValueError,KeyError,TypeError):
                 raise ValueError('PRIOR_CHANGED') from None
-        if plan['skill'] and select_skill('document').metadata()!=plan['skill']:
-            raise ValueError('SKILL_CHANGED')
+        task='document' if _is_document(plan['source']) else 'file' if plan['source'] else 'text'
+        skills.resolve(self.db,plan['skill'],task)
         for call in plan['calls']:
             if call['kind'] in {'document','file'}:
                 registry=builtin_registry() if call['kind']=='document' else file_registry()
@@ -458,7 +464,7 @@ class AgentController:
                     # The approved edit group uses the existing independently verified
                     # document controller, with its own durable card intents/receipts.
                     ctl=DocumentController(self.db,self.root,progress=self.progress)
-                    child=ctl.create(plan['document_plan'],skill=select_skill('document'))
+                    child=ctl.create(plan['document_plan'],skill=skills.resolve(self.db,plan['skill'],'document'))
                     with self.db:
                         self.db.execute('UPDATE agent_jobs SET document_job=? WHERE id=?',(child['id'],job))
                         self.db.execute("UPDATE agent_steps SET status='RUNNING',child_id=? WHERE job=? AND ordinal>=?",(child['id'],job,i))
@@ -517,6 +523,9 @@ class AgentController:
                    'VERIFIED_STRUCTURE' if verification else 'VERIFIED' if 'VERIFIED' in statuses else 'COMPLETED_READ_ONLY')
             with self.db:
                 self.db.execute('UPDATE agent_jobs SET status=?,verification=? WHERE id=?',(final,_json(verification) if verification else None,job))
+                if final=='VERIFIED':
+                    from .kimchi_skill import record
+                    record(self.db,job)
             return self.status(job)
         except (ValueError,OSError,sqlite3.Error,RuntimeError,TypeError,KeyError,subprocess.SubprocessError) as exc:
             reason=str(exc)
@@ -551,8 +560,11 @@ def cli(args):
             with locked(root),connect(root) as db:
                 prior=AgentController(db,root).prior(args.parent_id)
         # The local model inference and read-only discovery do not hold the DB lock.
+        from .setup_wizard import infer_for,role_for_source
         plan=build_plan(args.request,source=args.source,output=args.output_dir,
-                        config_path=args.mcp_config,trusted=args.trust_local_server,prior=prior)
+                        config_path=args.mcp_config,trusted=args.trust_local_server,prior=prior,
+                        registered_skills=skills.read_catalog(args.state),
+                        infer=infer_for(args.state,role_for_source(args.source,prior),fallback=infer_local))
         if plan.get('status')=='CLARIFY': return plan
     root=state_root(args.state,create=args.agent_action=='plan')
     with locked(root),connect(root) as db:
