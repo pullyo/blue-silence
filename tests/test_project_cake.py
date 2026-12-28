@@ -43,6 +43,18 @@ class ProjectCakeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             read_excerpt(p,'pkg/calc.py',1,2,p.snapshot_sha256)
 
+    def test_multiline_query_preserves_text_and_scope(self):
+        from ownerchef.project_cake import load_project, search
+        project = load_project(self.root)
+        query = "total_price\r\n\t설명 👩\u200d💻"
+        result = search(project, query, limit=3)
+        self.assertEqual(result["query"], query)
+        self.assertEqual(result["matches"][0]["path"], "pkg/calc.py")
+        self.assertFalse(result["execution_authority"])
+        for unsafe in ("total_price\x00", "total_price\u202e", "a\u200db"):
+            with self.subTest(unsafe=unsafe), self.assertRaises(ValueError):
+                search(project, unsafe)
+
     def test_model_choices_only_from_offered_paths_and_read_only(self):
         from ownerchef.project_cake import explore
         received=[]

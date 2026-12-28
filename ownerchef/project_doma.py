@@ -106,7 +106,7 @@ def propose(root, request, *, infer=None, heuristic=False, registered_skills=())
         raise ValueError("STALE_PROJECT_SNAPSHOT")
     if set(selected) == {"clarify"}:
         question = selected["clarify"]
-        _valid_request(question)
+        _valid_request(question, strict=True)
         if len(question.encode("utf-8")) > MAX_GOAL_BYTES:
             raise ValueError("clarification exceeds byte budget")
         return _seal(result | {"status": "CLARIFY", "question": question})
@@ -116,7 +116,7 @@ def propose(root, request, *, infer=None, heuristic=False, registered_skills=())
     for key, goal in selected.items():
         if key not in by_id:
             raise ValueError("PROJECT_SCOPE_DENIED")
-        _valid_request(goal)
+        _valid_request(goal, strict=True)
         if len(goal.encode("utf-8")) > MAX_GOAL_BYTES:
             raise ValueError("project card goal exceeds byte budget")
         goals[by_id[key]] = goal

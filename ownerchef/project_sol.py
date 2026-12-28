@@ -8,7 +8,7 @@ import unicodedata
 from . import codex_sol as sol, project_cake as cake
 from .agent_runtime import parse_selection
 from .mcp_bridge import _decode
-from .native_scheduler import BACKEND, NativeScheduler, SchedulerError, Ticket
+from .native_scheduler import BACKEND, NativeScheduler, SchedulerError, Ticket, WorkerBatchError
 from .real_document import canonical, digest
 
 MAX_SOURCE = 4096
@@ -170,12 +170,28 @@ def _collect_workers(proof, worker, parallel, scheduler, ensure_current, cancel)
     paths = [card['path'] for card in proof['cards']]
 
     def dispatch(scheduler):
-        return scheduler.run_ready(lambda index: worker(paths[index]), cancel=cancel)
+        try:
+            return scheduler.run_ready(lambda index: worker(paths[index]), cancel=cancel)
+        except WorkerBatchError as exc:
+            # Preserve validated receipts from the completed siblings. This
+            # remains a fatal batch: execute() blocks the entire proposal.
+            for ticket, (_, attempt, _) in exc.results.items():
+                proof['cards'][ticket.index]['attempts'].append(attempt)
+            for ticket in exc.failed:
+                proof['cards'][ticket.index]['attempts'].append(
+                    {'reason': 'CODEX_SCHEDULER_WORKER_ERROR', 'receipt': None})
+            for ticket in exc.pending:
+                proof['cards'][ticket.index]['attempts'].append(
+                    {'reason': 'CODEX_SCHEDULER_WORKER_INCOMPLETE', 'receipt': None})
+            raise
 
     if scheduler is not None:
         proof['scheduler_backend'] = BACKEND
         results = dispatch(scheduler)
         first = {path: results[Ticket(index, 1)] for index, path in enumerate(paths)}
+        # Retain every first attempt even if a later selective retry aborts.
+        for card in proof['cards']:
+            card['attempts'].append(first[card['path']][1])
     elif parallel:
         proof['scheduler_backend'] = LEGACY_PARALLEL
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -196,7 +212,8 @@ def _collect_workers(proof, worker, parallel, scheduler, ensure_current, cancel)
         if failure and not parallel:
             break
         change, attempt, retry = first[path] if parallel else worker(path)
-        card['attempts'].append(attempt)
+        if scheduler is None:
+            card['attempts'].append(attempt)
         ticket = Ticket(index, 1)
         if retry and not failure:
             try:

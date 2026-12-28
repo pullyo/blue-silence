@@ -57,6 +57,28 @@ class AgentRuntimeTests(unittest.TestCase):
         Path(result['verification']['document']).write_bytes(b'invalid')
         self.assertEqual(self.ctl().status(p['id'])['status'],'BLOCKED')
 
+    def test_multiline_request_preserved_and_still_requires_exact_approval(self):
+        request = "텍스트 길이:\n\t👩\u200d💻"
+        def infer(payload):
+            self.assertEqual(json.loads(payload)["request"], request)
+            return json.dumps({"calls": [{"tool": "mcp.builtin.text.stats",
+                                          "arguments": {"text": "abc"}}]})
+        c = self.ctl()
+        plan = c.create(request, infer=infer)
+        self.assertEqual(plan["status"], "WAITING_APPROVAL")
+        self.assertEqual(plan["request"], request)
+        self.assertFalse(plan["execution_authority"])
+        with self.assertRaises(ValueError):
+            c.run(plan["id"], "wrong")
+        self.assertEqual(c.run(plan["id"], plan["approval"])["status"], "VERIFIED")
+
+    def test_unsafe_user_request_rejected_before_model(self):
+        c = self.ctl()
+        for request in ("a\x00b", "a\x1b[31m", "a\u202eb", "a\u200db"):
+            with self.subTest(request=request), self.assertRaises(ValueError):
+                c.create(request, infer=lambda _: self.fail("unsafe request reached model"))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM agent_jobs").fetchone()[0], 0)
+
     def test_unknown_tool_extra_arguments_and_duplicate_are_rejected(self):
         for calls in (
             [{'tool':'shell.exec','arguments':{'cmd':'touch x'}}],

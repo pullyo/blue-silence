@@ -22,6 +22,16 @@ class SchedulerError(ValueError):
     pass
 
 
+class WorkerBatchError(SchedulerError):
+    """The dispatch aborted; completed results are evidence, not accepted work."""
+
+    def __init__(self, code, results, failed, pending):
+        super().__init__(code)
+        self.results = results
+        self.failed = failed
+        self.pending = pending
+
+
 class Ticket(NamedTuple):
     index: int
     attempt: int
@@ -60,6 +70,7 @@ class NativeScheduler:
         self.running = set()
         self.retried = set()
         self.terminal = {}
+        self.aborted = False
 
     def __enter__(self):
         path = _RELEASE
@@ -85,13 +96,34 @@ class NativeScheduler:
     def __exit__(self, error_type, *_):
         try:
             if error_type is None:
-                self._expect('STOP', b'BYE')
-                if self.child.wait(timeout=_IO_SECONDS) != 0 or os.read(self.stdout.fileno(), 1):
+                if self.aborted:
                     raise _invalid()
+                self._expect('STOP', b'BYE')
+                self._check_shutdown()
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise SchedulerError('CODEX_SCHEDULER_SHUTDOWN_ERROR') from exc
         finally:
             self._dispose()
+
+    def _check_shutdown(self):
+        # Require both EOF (no bytes after BYE) and a clean exit within one
+        # bounded window. A ready nonblocking pipe can still race with read.
+        deadline = time.monotonic() + _IO_SECONDS
+        with selectors.DefaultSelector() as selection:
+            selection.register(self.stdout, selectors.EVENT_READ)
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not selection.select(remaining):
+                    raise subprocess.TimeoutExpired('scheduler STOP', _IO_SECONDS)
+                try:
+                    extra = os.read(self.stdout.fileno(), 1)
+                except BlockingIOError:
+                    continue
+                if extra:
+                    raise _invalid()
+                break
+        if self.child.wait(timeout=max(0, deadline - time.monotonic())) != 0:
+            raise _invalid()
 
     def _dispose(self):
         try:
@@ -145,6 +177,8 @@ class NativeScheduler:
             raise _invalid()
 
     def _next(self):
+        if self.aborted:
+            raise _invalid()
         reply = self._exchange('NEXT')
         # Derive the allowed reply from previously acknowledged facts. Only
         # the tickets returned by the child can enter the callback executor.
@@ -187,13 +221,27 @@ class NativeScheduler:
         try:
             calls = {ticket: pool.submit(callback, ticket.index) for ticket in tickets}
             done, pending = wait(calls.values(), timeout=_WORKER_SECONDS, return_when=FIRST_EXCEPTION)
-            results = {ticket: future.result() for ticket, future in calls.items() if future in done}
-            if pending:
-                raise SchedulerError('CODEX_SCHEDULER_WORKER_TIMEOUT')
-        except BaseException:
+            results, failed = {}, {}
+            for ticket, future in calls.items():
+                if future in done:
+                    try:
+                        results[ticket] = future.result()
+                    except Exception as exc:
+                        failed[ticket] = exc
+            if failed or pending:
+                code = ('CODEX_SCHEDULER_WORKER_ERROR' if failed
+                        else 'CODEX_SCHEDULER_WORKER_TIMEOUT')
+                incomplete = tuple(ticket for ticket, future in calls.items() if future in pending)
+                raise WorkerBatchError(code, results, failed, incomplete)
+        except BaseException as exc:
+            # Never dispatch again after a fatal batch. Only the caller can
+            # validate a result/receipt; do not acknowledge successes here.
+            self.aborted = True
             try:
                 if cancel is not None:
                     cancel()
+            except Exception:
+                exc.add_note('CODEX_SCHEDULER_CANCEL_ERROR')
             finally:
                 pool.shutdown(wait=False, cancel_futures=True)
             raise
@@ -201,7 +249,7 @@ class NativeScheduler:
         return results
 
     def complete(self, ticket, outcome):
-        if ticket not in self.running or outcome not in ('S', 'F', 'R'):
+        if self.aborted or ticket not in self.running or outcome not in ('S', 'F', 'R'):
             raise _invalid()
         self._expect(f'DONE {ticket.index}:{ticket.attempt} {outcome}', b'OK')
         self.running.remove(ticket)

@@ -198,8 +198,8 @@ def overview(p,limit=12):
     return result
 
 def _tokens(query):
-    if not isinstance(query,str) or not query.strip() or len(query.encode('utf-8'))>1500 or any(unicodedata.category(c).startswith('C') for c in query):
-        raise ValueError('query must be 1–1500 UTF-8 bytes without control characters')
+    from .intent_router import validate_request
+    validate_request(query, label='query')
     return tuple(dict.fromkeys(re.findall(r'[\w.-]{2,}',query.casefold())))[:12]
 
 def search(p,query,limit=8):

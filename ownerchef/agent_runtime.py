@@ -43,10 +43,9 @@ CREATE TABLE IF NOT EXISTS agent_steps(
 
 def _json(value): return doc.canonical(value).decode('utf-8')
 
-def _valid_request(request):
-    if (not isinstance(request,str) or not request.strip() or len(request.encode('utf-8'))>1500
-        or any(unicodedata.category(c).startswith('C') for c in request)):
-        raise ValueError('request must be 1–1500 UTF-8 bytes without control characters')
+def _valid_request(request, *, strict=False):
+    from .intent_router import validate_request
+    validate_request(request, strict=strict)
 
 def infer_local(payload,*,config=None):
     if not isinstance(payload,bytes) or len(payload)>MAX_INPUT:

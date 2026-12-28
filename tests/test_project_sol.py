@@ -89,6 +89,63 @@ class ProjectSolTests(unittest.TestCase):
         self.assertCountEqual(counts[:2], ['calc.py', 'label.py'])
         self.assertEqual(counts[2:], ['calc.py'])
 
+    @requires_native
+    def test_native_worker_exception_blocks_but_preserves_other_receipt(self):
+        from concurrent.futures import ALL_COMPLETED, wait
+        from ownerchef import native_scheduler as native
+        from ownerchef import project_work as work
+
+        send, counts = self.transport(parallel=True)
+        def failed(role, packet):
+            result = send(role, packet)
+            if json.loads(packet).get('path') == 'calc.py':
+                raise RuntimeError('worker failed')
+            return result
+
+        def completed(calls, *, timeout, return_when):
+            return wait(calls, timeout=timeout, return_when=ALL_COMPLETED)
+
+        with patch.object(native, 'wait', completed):
+            result = self.plan(failed)
+        self.assertEqual(result['status'], 'BLOCKED')
+        self.assertEqual(result['reason'], 'CODEX_SCHEDULER_WORKER_ERROR')
+        self.assertEqual(result['plan']['changes'], [])
+        self.assertIsNone(work.status(self.db, result['id'])['approval'])
+        proof = result['plan']['codex_sol']
+        self.assertEqual(proof['cards'][0]['attempts'], [
+            {'reason': 'CODEX_SCHEDULER_WORKER_ERROR', 'receipt': None}])
+        self.assertIsNone(proof['cards'][1]['attempts'][0]['reason'])
+        self.assertIsNotNone(proof['cards'][1]['attempts'][0]['receipt'])
+        self.assertIsNone(proof['review'])
+        self.assertNotIn('review', counts)
+        self.assertFalse(list(self.out.iterdir()))
+        self.assertIn('return a+b', (self.repo/'calc.py').read_text())
+
+    @requires_native
+    def test_native_retry_exception_keeps_both_first_attempts_once(self):
+        send, counts = self.transport(parallel=True, retry=True)
+        def failed(role, packet):
+            result = send(role, packet)
+            if json.loads(packet).get('path') == 'calc.py' and counts.count('calc.py') == 2:
+                raise RuntimeError('retry failed')
+            return result
+
+        result = self.plan(failed)
+        self.assertEqual(result['status'], 'BLOCKED')
+        self.assertEqual(result['reason'], 'CODEX_SCHEDULER_WORKER_ERROR')
+        self.assertEqual(result['plan']['changes'], [])
+        proof = result['plan']['codex_sol']
+        calc, label = [card['attempts'] for card in proof['cards']]
+        self.assertEqual(len(calc), 2)
+        self.assertEqual(len(label), 1)
+        self.assertEqual(calc[0]['reason'], 'CODEX_MALFORMED_PROPOSAL')
+        self.assertIsNotNone(calc[0]['receipt'])
+        self.assertEqual(calc[1], {'reason': 'CODEX_SCHEDULER_WORKER_ERROR', 'receipt': None})
+        self.assertIsNone(label[0]['reason'])
+        self.assertIsNotNone(label[0]['receipt'])
+        self.assertIsNone(proof['review'])
+        self.assertNotIn('review', counts)
+
     def _check_parallel_workflow(self, backend):
         from ownerchef import project_work as work
         transport, counts = self.transport(parallel=True, retry=True)

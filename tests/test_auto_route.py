@@ -24,6 +24,40 @@ class NaturalRoutingTests(unittest.TestCase):
             self.board.close_saku.assert_not_called()
             self.board.line.assert_any_call('  안녕')
 
+    def test_multiline_chat_flows_through_actual_router_and_chat_validation(self):
+        request = "안녕 👩\u200d💻\r\n\t어떻게 지냈어?"
+        cfg = {"language": "ko", "models": {"chat": {}}}
+        self.session.complete.side_effect = ["1", "안녕!"]
+        with patch("ownerchef.setup_wizard.load_settings", return_value=cfg), \
+             patch("ownerchef.setup_wizard._local_profile", return_value={}):
+            console.automatic_request(self.board, self.state, request)
+        self.assertEqual(self.session.complete.call_count, 2)
+        for call in self.session.complete.call_args_list:
+            self.assertEqual(call.args[0][1], {"role": "user", "content": request})
+        self.board.close_saku.assert_not_called()
+        self.board.line.assert_any_call("  안녕!")
+
+    def test_multiline_specialist_flows_through_real_router_and_validation(self):
+        import json
+        request = "코드 설명:\n\tprint(1)"
+        self.session.complete.return_value = "2"
+        def infer(packet):
+            self.assertEqual(json.loads(packet)["specialist_request"], request)
+            return "설명"
+        with patch("ownerchef.setup_wizard.load_settings", return_value={"language": "ko"}), \
+             patch("ownerchef.setup_wizard.infer_for", return_value=infer):
+            console.automatic_request(self.board, self.state, request)
+        self.assertEqual(self.session.complete.call_args.args[0][1]["content"], request)
+        self.board.close_saku.assert_called_once()
+        self.board.line.assert_any_call("  설명")
+
+    def test_unsafe_input_never_reaches_model_or_dispatch(self):
+        for request in ("a\x1b[31m", "a\u202eb", "a\u200db", "a\rmalicious"):
+            with self.subTest(request=request), self.assertRaises(ValueError):
+                console.automatic_request(self.board, self.state, request)
+        self.board.get_saku.assert_not_called()
+        self.session.complete.assert_not_called()
+
     def test_readonly_specialist_answers_route_and_release_model(self):
         for role in ('code','document','reasoning'):
             with self.subTest(role=role),patch('ownerchef.intent_router.classify',return_value=role+'_answer'),\

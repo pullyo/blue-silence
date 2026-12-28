@@ -93,6 +93,87 @@ class NativeAdapterTests(unittest.TestCase):
             scheduler.complete(Ticket(2, 2), 'F')
             self.assertEqual(scheduler.finish(), ('S', 'S', 'F', 'B'))
 
+    def test_worker_exception_preserves_other_completed_result(self):
+        from concurrent.futures import ALL_COMPLETED, wait
+        from ownerchef import native_scheduler as native
+
+        cancelled = Event()
+
+        def callback(index):
+            if index == 0:
+                raise RuntimeError('worker failed')
+            return 'completed proposal'
+
+        # Make both outcomes available when FIRST_EXCEPTION is inspected.
+        def completed(calls, *, timeout, return_when):
+            return wait(calls, timeout=timeout, return_when=ALL_COMPLETED)
+
+        scheduler = native.NativeScheduler.local(((), ()), 2)
+        with patch.object(native, 'wait', completed):
+            with self.assertRaisesRegex(native.SchedulerError, 'WORKER_ERROR') as caught, scheduler:
+                scheduler.run_ready(callback, cancel=cancelled.set)
+        self.assertEqual(caught.exception.results, {native.Ticket(1, 1): 'completed proposal'})
+        self.assertIsInstance(caught.exception.failed[native.Ticket(0, 1)], RuntimeError)
+        self.assertEqual(caught.exception.pending, ())
+        self.assertTrue(cancelled.is_set())
+        self.assertIsNotNone(scheduler.child.poll())
+
+    def test_worker_exception_cancels_pending_ticket_and_keeps_failure(self):
+        from ownerchef import native_scheduler as native
+
+        started = Event()
+        cancelled = Event()
+        exited = Event()
+
+        def callback(index):
+            if index == 0:
+                self.assertTrue(started.wait(3))
+                raise RuntimeError('worker failed')
+            started.set()
+            cancelled.wait(3)
+            exited.set()
+
+        scheduler = native.NativeScheduler.local(((), ()), 2)
+        with self.assertRaisesRegex(native.SchedulerError, 'WORKER_ERROR') as caught, scheduler:
+            scheduler.run_ready(callback, cancel=cancelled.set)
+        self.assertFalse(caught.exception.results)
+        self.assertEqual(caught.exception.pending, (native.Ticket(1, 1),))
+        self.assertTrue(cancelled.is_set())
+        self.assertTrue(exited.wait(3))
+        self.assertIsNotNone(scheduler.child.poll())
+
+    def test_cancel_error_does_not_replace_batch_failure(self):
+        from ownerchef import native_scheduler as native
+
+        def callback(_):
+            raise RuntimeError('worker failed')
+
+        def cancel():
+            raise OSError('cancel failed')
+
+        scheduler = native.NativeScheduler.local(((),), 1)
+        with self.assertRaisesRegex(native.SchedulerError, 'WORKER_ERROR') as caught, scheduler:
+            scheduler.run_ready(callback, cancel=cancel)
+        self.assertIsInstance(caught.exception.failed[native.Ticket(0, 1)], RuntimeError)
+        self.assertIn('CODEX_SCHEDULER_CANCEL_ERROR', caught.exception.__notes__)
+        self.assertIsNotNone(scheduler.child.poll())
+
+    def test_aborted_batch_cannot_dispatch_or_acknowledge_success(self):
+        from ownerchef import native_scheduler as native
+
+        def callback(_):
+            raise RuntimeError('worker failed')
+
+        scheduler = native.NativeScheduler.local(((),), 1)
+        with self.assertRaisesRegex(native.SchedulerError, 'PROTOCOL_ERROR'), scheduler:
+            with self.assertRaisesRegex(native.SchedulerError, 'WORKER_ERROR'):
+                scheduler.run_ready(callback)
+            with self.assertRaisesRegex(native.SchedulerError, 'PROTOCOL_ERROR'):
+                scheduler.complete(native.Ticket(0, 1), 'S')
+            with self.assertRaisesRegex(native.SchedulerError, 'PROTOCOL_ERROR'):
+                scheduler.run_ready(lambda _: self.fail('aborted scheduler dispatched again'))
+        self.assertIsNotNone(scheduler.child.poll())
+
     def test_worker_timeout_cancels_and_reaps_native_process(self):
         from ownerchef import native_scheduler as native
 
@@ -151,6 +232,42 @@ class NativeAdapterFaultTests(unittest.TestCase):
         with self.assertRaisesRegex(self.native.SchedulerError, 'PROTOCOL_ERROR'), scheduler:
             pass
         self.assertEqual(scheduler.child.poll(), 3)
+
+    def test_clean_shutdown_retries_nonblocking_read(self):
+        self.write_fake('sys.stdin.readline()\nprint("V1 OK", flush=True)\n'
+                        'sys.stdin.readline()\nprint("V1 BYE", flush=True)')
+        scheduler = self.native.NativeScheduler.local(((),), 1)
+        real_read = self.native.os.read
+        raced = Event()
+
+        def read(fd, size):
+            if size == 1 and not raced.is_set():
+                raced.set()
+                raise BlockingIOError(35, 'try again')
+            return real_read(fd, size)
+
+        with patch.object(self.native.os, 'read', read), scheduler:
+            pass
+        self.assertTrue(raced.is_set())
+        self.assertEqual(scheduler.child.poll(), 0)
+
+    def test_shutdown_rejects_delayed_extra_output(self):
+        self.write_fake('sys.stdin.readline()\nprint("V1 OK", flush=True)\n'
+                        'sys.stdin.readline()\nprint("V1 BYE", flush=True)\n'
+                        'time.sleep(0.05)\nprint("extra", flush=True)')
+        scheduler = self.native.NativeScheduler.local(((),), 1)
+        with self.assertRaisesRegex(self.native.SchedulerError, 'PROTOCOL_ERROR'), scheduler:
+            pass
+
+    def test_shutdown_wait_is_bounded_and_reaps_child(self):
+        self.write_fake('sys.stdin.readline()\nprint("V1 OK", flush=True)\n'
+                        'sys.stdin.readline()\nprint("V1 BYE", flush=True)\n'
+                        'time.sleep(10)')
+        scheduler = self.native.NativeScheduler.local(((),), 1)
+        with self.assertRaisesRegex(self.native.SchedulerError, 'SHUTDOWN_ERROR'), scheduler:
+            # The startup handshake gets its normal timeout; bound STOP only.
+            self.enterContext(patch.object(self.native, '_IO_SECONDS', 0.5))
+        self.assertIsNotNone(scheduler.child.poll())
 
     def test_dangling_binary_symlink_cannot_select_legacy(self):
         self.binary.symlink_to(self.binary.with_name('missing'))

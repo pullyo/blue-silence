@@ -1,7 +1,39 @@
+import errno
+import os
+import select
+import time
 import unittest
 
 from test_logo import start_pty
 
+
+def _drain_pty(master, *, read_size=65536, timeout=1.0):
+    """Drain queued output after its producer has stopped.
+
+    Keep the slave open until after the drain: closing it can discard queued
+    output on macOS. An idle descriptor is enough once the producer is
+    stopped; EOF (or Linux PTY EIO) also terminates the drain.
+    """
+    os.set_blocking(master, False)
+    deadline = time.monotonic() + timeout
+    chunks = bytearray()
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise AssertionError("PTY drain timed out")
+        if not select.select([master], [], [], min(remaining, 0.05))[0]:
+            return bytes(chunks)
+        try:
+            chunk = os.read(master, read_size)
+        except BlockingIOError:
+            continue
+        except OSError as exc:
+            if exc.errno == errno.EIO:
+                return bytes(chunks)
+            raise
+        if not chunk:
+            return bytes(chunks)
+        chunks.extend(chunk)
 
 class LoadingMotionTests(unittest.TestCase):
     def test_real_cli_shows_integrated_card_rows_and_releases_region(self):
@@ -38,7 +70,6 @@ class LoadingMotionTests(unittest.TestCase):
 
     def test_exception_and_resize_stop_animation(self):
         import fcntl
-        import os
         import pty
         import struct
         import termios
@@ -65,11 +96,53 @@ class LoadingMotionTests(unittest.TestCase):
                                     raise KeyboardInterrupt
                     self.assertFalse(motion.active)
                     self.assertIsNone(motion._thread)
-                    os.set_blocking(master, False)
-                    output = os.read(master, 65536)
+                    output = _drain_pty(master, read_size=64)
                     self.assertIn(b"\x1b[r", output)
             finally:
                 os.close(master)
+
+    def test_pty_drain_collects_split_escape_sequence(self):
+        import pty
+
+        master, slave = pty.openpty()
+        try:
+            os.write(slave, b"first frame\x1b[r")
+            self.assertEqual(_drain_pty(master, read_size=2), b"first frame\x1b[r")
+        finally:
+            os.close(slave)
+            os.close(master)
+
+    def test_pty_drain_handles_transient_blocking_and_terminal_end(self):
+        from unittest.mock import patch
+
+        for terminal in (b"", OSError(errno.EIO, "PTY slave closed")):
+            with self.subTest(terminal=terminal):
+                with patch.object(os, "set_blocking"), \
+                        patch.object(select, "select", return_value=([99], [], [])), \
+                        patch.object(os, "read", side_effect=[
+                            b"\x1b", BlockingIOError(errno.EAGAIN, "try again"), b"[r", terminal,
+                        ]):
+                    self.assertEqual(_drain_pty(99), b"\x1b[r")
+
+    def test_pty_drain_is_bounded_if_descriptor_stays_readable(self):
+        from unittest.mock import patch
+
+        with patch.object(os, "set_blocking"), \
+                patch.object(time, "monotonic", side_effect=[0.0, 0.1, 1.1]), \
+                patch.object(select, "select", return_value=([99], [], [])), \
+                patch.object(os, "read", side_effect=BlockingIOError(errno.EAGAIN, "try again")):
+            with self.assertRaisesRegex(AssertionError, "PTY drain timed out"):
+                _drain_pty(99, timeout=1.0)
+
+    def test_pty_drain_propagates_unrelated_io_error(self):
+        from unittest.mock import patch
+
+        with patch.object(os, "set_blocking"), \
+                patch.object(select, "select", return_value=([99], [], [])), \
+                patch.object(os, "read", side_effect=OSError(errno.EBADF, "bad fd")):
+            with self.assertRaises(OSError) as caught:
+                _drain_pty(99)
+            self.assertEqual(caught.exception.errno, errno.EBADF)
 
     def test_split_board_stays_buffered_without_direct_terminal_controls(self):
         import queue

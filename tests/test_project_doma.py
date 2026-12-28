@@ -53,6 +53,30 @@ class ProjectDomaTests(unittest.TestCase):
         self.assertEqual((self.repo / "calc.py").read_text(), self.files["calc.py"])
         self.assertFalse(list(self.out.iterdir()))
 
+    def test_multiline_goal_reaches_model_with_original_text_and_scope(self):
+        from ownerchef.project_doma import propose
+        goal = "calc.py\n\ttotal_price 수정 👩\u200d💻"
+        def infer(raw):
+            self.assertEqual(json.loads(raw)["request"], goal)
+            return self.proposal(raw, "calc.py")
+        result = propose(self.repo, goal, infer=infer)
+        self.assertEqual(result["goal"], goal)
+        self.assertEqual(result["proposed_write_scope"], ["calc.py"])
+        self.assertFalse(result["execution_authority"])
+
+    def test_model_generated_goals_and_clarification_remain_strict(self):
+        from ownerchef.project_doma import propose
+        for text in ("bad\ntext", "bad\ttext", "👩\u200d💻", "bad\u202etext", "bad\x1btext"):
+            with self.subTest(text=text):
+                def card(raw):
+                    candidate = json.loads(raw)["project_plan_candidates"][0]["candidate_id"]
+                    return json.dumps({candidate: text})
+                with self.assertRaises(ValueError):
+                    propose(self.repo, "calc.py total_price", infer=card)
+                with self.assertRaises(ValueError):
+                    propose(self.repo, "calc.py total_price",
+                            infer=lambda _: json.dumps({"clarify": text}))
+
     def test_model_cannot_expand_scope(self):
         from ownerchef.project_doma import propose
         for path in ("untracked.py", "../outside.py", "tests/test_calc.py", "unrelated.py"):
