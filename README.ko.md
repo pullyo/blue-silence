@@ -23,6 +23,8 @@
 - **선택적 복구:** 실패한 작업과 영향을 받는 후속 작업만 재실행합니다.
 - **실행 범위 통제:** 명시적인 파일 범위와 1회성 승인을 적용합니다.
 
+**오프라인 모의 작업자 데모 바로 체험:** `uvx --from 'blue-silence==0.1.0' blusil-demo` · [PyPI 0.1.0](https://pypi.org/project/blue-silence/0.1.0/)
+
 ## 실제 Codex 실행: 실패 감지, 복구, 검증
 
 <div align="center">
@@ -39,13 +41,15 @@
 
 Python 3.11+와 로컬 Git이 필요합니다. macOS와 Linux를 지원하며, Windows에서는 POSIX `fcntl.flock`을 위해 WSL2를 사용하세요.
 
-GitHub에서 바로 한 줄로 패키지를 설치할 수 있습니다(저장소 복제는 선택 사항).
+공개된 [blue-silence 0.1.0 패키지](https://pypi.org/project/blue-silence/0.1.0/)를 저장소 복제나 영구 설치 없이 한 줄로 실행하세요.
 
 ```sh
-uv tool install 'git+https://github.com/pullyo/blue-silence.git'
-# 또는 pipx install 'git+https://github.com/pullyo/blue-silence.git'
-blusil-demo
+uvx --from 'blue-silence==0.1.0' blusil-demo
 ```
+
+처음 패키지를 내려받을 때는 인터넷 연결이 필요할 수 있습니다. 데모 자체는 로컬 모의 작업자로 동작합니다.
+
+공개된 v0.1.0 패키지는 변경되지 않습니다. 아래의 대기 모델 답변·프로젝트 제안 및 함수 명세를 포함하는 Codex 검수는 **아직 배포되지 않은 소스 체크아웃 기능**입니다. 해당 기능은 검토된 최신 체크아웃에서 사용하세요.
 
 오프라인 데모는 일부러 잘못된 결과를 만들어 검수에서 거절하고, 실패한 작업과 그에 의존하는 작업만 다시 실행한 뒤 새 스냅샷을 검증합니다. **이 데모에는 모델, API 키, 유료 서비스가 필요하지 않습니다.**
 
@@ -83,6 +87,19 @@ blue-silence(블루씰)는 계획과 실행, 독립 검수를 분리합니다. �
 
 ### 다른 설치 방법
 
+같은 공개 버전을 독립된 환경에 지속적으로 설치하려면 다음을 사용하세요.
+
+```sh
+uv tool install 'blue-silence==0.1.0'
+blusil-demo
+```
+
+v0.1.0 프리뷰의 정확한 소스 커밋을 재현하려면 다음 Git 대체 경로를 사용하세요.
+
+```sh
+uvx --from 'git+https://github.com/pullyo/blue-silence.git@9479301a4a8fd7f41a136922e288e2f4f2520057' blusil-demo
+```
+
 로컬 저장소에서는 대신 `uv tool install .`을 사용하세요.
 
 ```sh
@@ -90,7 +107,7 @@ git clone https://github.com/pullyo/blue-silence.git
 cd blue-silence
 ```
 
-uv의 오프라인 설치와 독립 실행을 실제 검증했습니다. pipx는 표준 패키지 규격을 사용하지만 직접 실행은 미검증입니다. 설치 후 합성 데모는 한 차례 약 1.3초였고, 설치 시간은 환경에 따라 달라집니다. 빌드 도구 없이 체험하려면 기존 `./install`을 사용하세요. 접근 가능한 Git 저장소에서 직접 설치할 수 있습니다. [설치·해제 및 제약](docs/install.md).
+새 uv 캐시에서 `uvx --no-config --default-index https://pypi.org/simple --from blue-silence==0.1.0 blusil-demo`로 공개 PyPI 고정 버전을 검증했습니다. 패키지 1개 설치, 데모 `VERIFIED`, 종료 코드 0을 확인했습니다. 데모 자체는 설치 시간을 제외하고 1.580초 걸렸습니다. Git 고정 커밋 설치와 로컬 wheel 시험도 검증했습니다. 빌드 도구 없이 체험하려면 기존 `./install`을 사용하세요. 이는 설치·합성 데모 검증이며 실제 모델 실행을 증명하는 것은 아닙니다. [설치·해제 및 제약](docs/install.md).
 
 대화형 설정과 콘솔을 열려면 `./blusil`을 실행하세요. `blusil ❯`에서 선택적 로컬 모델 설정 후 자연어로 등록 도구를 요청할 수 있습니다. 모델 없이 합성 데모만 실행하려면 `/demo`를 입력하세요. `/status`는 작업 현황, `/inspect <작업 ID>`는 검수 증거를 표시합니다. 빈 Enter는 작업을 시작하지 않습니다.
 
@@ -218,9 +235,16 @@ Esc는 설정을 취소하며, 마지막 화면에서 YES를 입력해야 저장
 공식 CLI의 로그인 상태만 확인합니다. `models discover-local --port PORT`는
 고정 루프백의 `/v1/models`를 조회하며, `models connect-local code --port PORT --model ID`로
 발견된 모델을 코딩·문서·추론용 대기 연결로 등록할 수 있습니다. 사쿠와 기존 활성 역할은
-변경하지 않습니다. 일반 Codex CLI·Claude Code·API 및 루프백 전문 모델의 생성 어댑터는
-대기 상태이며, 로그인 상태나 모델 목록 확인만으로 추론 가능하다고 표시하지 않습니다.
-API는 환경 변수 이름 존재만 확인하며 키 값이나 외부 요청을 사용하지 않습니다.
+변경하지 않습니다. `models test-local code`는 고정 합성 생성 시험이며, 등록된 루프백 전문 모델은
+`models answer-local code --request "..."`로 정확한 전송 미리보기를 확인하고 YES를 입력한 뒤
+한 번의 텍스트 답변을 받을 수 있습니다. 답변 전용이며 활성 역할을 바꾸거나 프로젝트·도구 실행에
+연결하지 않습니다. 루프백 서버가 외부로 중계할 수도 있으므로 비밀 정보는 입력하지 마세요.
+아직 배포되지 않은 체크아웃에서는 `models connect-anthropic code --model ID`로 별도 대기 연결을
+등록하고 `models answer-anthropic code --request "..."`에서 정확한 전송을 승인한 뒤 한 번의
+답변 요청도 할 수 있습니다. 승인 이후에만 지정된 인증 정보를 읽고, 실제 API 호환성은 아직 검증되지
+않았습니다. 기본 모델 활성화나 프로젝트·도구 실행과는 별개입니다.
+일반 Codex CLI·Claude Code 및 다른 제공자의 작업 실행 어댑터는 대기 상태이며, 로그인이나 모델 목록
+확인만으로 실제 생성 가능 여부를 보증하지 않습니다. [Anthropic 답변 전용 범위](docs/anthropic-answer-transport.md).
 **Codex Sol**은 프로젝트 수정 제안에 사용하는 별도의 코딩 모델 선택지입니다.
 [연결 명령 및 경계](docs/model-connections.md)
 프로젝트 정책에 따라 사본 생성과 테스트 실행을 제한할 수 있습니다.
@@ -297,6 +321,14 @@ Git이 추적하는 UTF-8 Python 파일은 파일당 1 MiB, 프로젝트 전체�
 서로 독립적인 변경임을 확인했을 때만 `--independent`를 사용하세요. 기본값은 순차 실행이며, 추적된 파일의 Python import 관계에서 선행 관계가 확인되면 두 파일 요청을 보류합니다. 최대 두 파일에서 파일당 한 건의 치환을 제안합니다. 작업자당 소스는 최대 4 KiB이며 큰 Python 파일에서는 함수를 지정하세요.
 
 화면에 표시된 목표와 파일 내용을 검토한 다음 **YES**를 입력하면 기존 ChatGPT 로그인으로 공식 Codex CLI가 OpenAI에 전송합니다. 각 작업 세션에는 해당 파일과 목표만 전달하며, 별도 검수 세션에는 목표와 정확한 변경안을 전달합니다. 비밀이나 개인정보가 포함된 요청 또는 소스는 승인하지 마세요. 이전 작업을 재개하는 과정은 로컬 검토입니다.
+
+**아직 배포되지 않은 함수 명세 검수:** 명시적 `--function NAME` 또는 파일마다
+`--file-function PATH=NAME`을 지정하고 `--review-contracts`를 추가하면, 이미 작업자에게 승인한
+함수 선언과 문서 문자열의 정확한 앞부분을 독립 검수자에게 목표·변경안과 함께 전달합니다.
+완전한 최상위 Python 함수와 문서 문자열이 필요하며 범위를 벗어난 소스는 전송하지 않습니다.
+함수가 일부만 선택되거나 명세가 없거나 한도를 넘으면 승인 전에 차단합니다. 검수 거절은 제한된
+원인 코드와 선택된 파일 위치를 남길 수 있지만 수정안 실행 권한을 부여하지 않습니다.
+[상세 범위](docs/extensions-quickstart.md#optional-contract-aware-review).
 
 모델 요청은 `gpt-6.2-sol`로 고정합니다. 빈 임시 작업 폴더, 읽기 전용 모드, 임시 세션, 도구·후크·플러그인·하위 에이전트 비활성화를 사용합니다. 공식 CLI는 인증을 위해 기존 홈에 접근하며, OS 읽기 격리는 검증하지 않습니다. 별도 Codex 전송 승인 외 일반 도구의 `network_enabled`는 false입니다.
 

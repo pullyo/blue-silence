@@ -134,13 +134,18 @@ def _validate(cfg):
     pending=cfg.get('pending_connections',{})
     if not isinstance(pending,dict) or not set(pending)<={'code','document','reasoning'}:
         raise ValueError('Invalid pending specialist connections')
-    for row in pending.values():
-        from .model_connections import valid_model_id, valid_port
-        if (not isinstance(row,dict) or set(row)!={'backend','port','model','status'}
-            or row['backend']!='local-endpoint' or row['status']!='pending-adapter'):
-            raise ValueError('Invalid pending specialist loopback profile')
-        valid_port(row['port'])
-        valid_model_id(row['model'])
+    for role,row in pending.items():
+        if not isinstance(row,dict) or row.get('status')!='pending-adapter':
+            raise ValueError('Invalid pending specialist profile')
+        if row.get('backend')=='local-endpoint' and set(row)=={'backend','port','model','status'}:
+            from .model_connections import valid_model_id, valid_port
+            valid_port(row['port'])
+            valid_model_id(row['model'])
+        elif row.get('backend')=='anthropic-api' and set(row)=={'backend','model','env_key','status'}:
+            from .anthropic_transport import AnthropicProfile
+            AnthropicProfile(role,row['model'],row['env_key'])
+        else:
+            raise ValueError('Invalid pending specialist backend or profile fields')
     w=cfg['workspace']
     if w is not None:
         if not isinstance(w,dict) or set(w)!={'root','output'} or not all(Path(_plain(w[k],4096)).is_absolute() for k in w):

@@ -1,36 +1,25 @@
-"""Connection checks and explicitly requested synthetic loopback generation probes."""
+"""Connection checks, explicit synthetic probes and consented loopback specialist answers."""
 from __future__ import annotations
 
+from dataclasses import asdict
 import http.client
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import socket
+import sys
 import tempfile
 import threading
 import time
 
 from . import setup_wizard as setup
-from .document_advisor import unique
+from . import anthropic_transport, model_transport
+from .model_transport import MODEL_ID as MODEL_ID, valid_model_id, valid_port
 
 MAX_RESPONSE = 65536
 MAX_MODELS = 128
 TIMEOUT = 2
-MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,255}")
-
-
-def valid_port(port):
-    if type(port) is not int or not 1 <= port <= 65535:
-        raise ValueError("Invalid loopback port (1–65535).")
-    return port
-
-
-def valid_model_id(model):
-    if not isinstance(model, str) or not MODEL_ID.fullmatch(model):
-        raise ValueError("Invalid local endpoint model ID.")
-    return model
 
 
 def discover_local(port):
@@ -39,21 +28,22 @@ def discover_local(port):
     base = {"endpoint": f"http://127.0.0.1:{port}", "generation_verified": False}
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT)
     timer = None
+    deadline = time.monotonic() + TIMEOUT
     try:
         conn.connect()
         sock = conn.sock
-        if sock is None:
-            raise OSError("No socket")
-        # Bound total request/read time even for a server dripping bytes.
+        remaining = deadline - time.monotonic()
+        if sock is None or remaining <= 0:
+            raise OSError("No socket or deadline exceeded")
+        # Bound total connect/request/read time even for a server dripping bytes.
         expired_event = threading.Event()
-        deadline = time.monotonic() + TIMEOUT
         def expired():
             expired_event.set()
             try:
                 sock.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
-        timer = threading.Timer(TIMEOUT, expired)
+        timer = threading.Timer(remaining, expired)
         timer.daemon = True
         timer.start()
         conn.request("GET", "/v1/models", headers={"Accept": "application/json", "Accept-Encoding": "identity"})
@@ -64,16 +54,10 @@ def discover_local(port):
                 return base | {"status": "AUTH_REQUIRED"}
             if response.status != 200:
                 return base | {"status": "UNAVAILABLE", "reason": "LOCAL_ENDPOINT_HTTP_STATUS"}
-            raw = response.read(MAX_RESPONSE + 1)
-            # read(amt) can return valid-looking partial JSON after EOF even
-            # when Content-Length demanded more bytes. Never accept it.
-            if response.length not in (None, 0):
-                raise ValueError("Incomplete local endpoint response")
+            raw = model_transport.read_json_body(response,max_bytes=MAX_RESPONSE,require_content_type=False)
             if expired_event.is_set() or time.monotonic() >= deadline:
                 raise ValueError("Local endpoint exceeded deadline")
-        if len(raw) > MAX_RESPONSE:
-            raise ValueError("Local endpoint response too large")
-        value = json.loads(raw, object_pairs_hook=unique)
+        value = model_transport.decode_json(raw)
         rows = value.get("data") if isinstance(value, dict) else None
         if not isinstance(rows, list) or len(rows) > MAX_MODELS:
             raise ValueError("Unexpected model list")
@@ -187,6 +171,12 @@ def _profile(role, row, *, probe):
         present = row["env_key"] in set(os.environ.keys())
         return result | {"availability": "CREDENTIAL_REFERENCE_PRESENT" if present else "CREDENTIAL_REFERENCE_MISSING",
                          "credential_reference_present": present, "authentication": "UNVERIFIED"}
+    if backend == "anthropic-api":
+        profile = anthropic_transport.AnthropicProfile(role,row["model"],row["env_key"])
+        return result | {"adapter":"ANSWER_ONLY", "model":profile.model,
+                         "availability":"CONFIGURED_ONLY", "endpoint":profile.endpoint,
+                         "authentication":"UNVERIFIED", "credential_env":profile.credential_env,
+                         "probe_supported":False}
     if backend == "local-endpoint":
         result["model"] = row["model"]
         result["endpoint"] = f'http://127.0.0.1:{row["port"]}'
@@ -276,14 +266,10 @@ def _probe_local_generation(port, model):
                 return "AUTH_REQUIRED"
             if response.status != 200:
                 return "GENERATION_UNAVAILABLE"
-            if response.getheader("Content-Encoding", "identity").lower() != "identity":
-                raise ValueError("Unexpected encoded response")
-            raw = response.read(MAX_RESPONSE + 1)
-            if response.length not in (None, 0) or len(raw) > MAX_RESPONSE:
-                raise ValueError("Incomplete or oversized generation response")
+            raw = model_transport.read_json_body(response,max_bytes=MAX_RESPONSE,require_content_type=False)
             if expired.is_set() or time.monotonic() >= deadline:
                 raise ValueError("Generation probe deadline exceeded")
-        result = json.loads(raw, object_pairs_hook=unique)
+        result = model_transport.decode_json(raw)
         if not isinstance(result, dict) or result.get("model") != model:
             return "GENERATION_UNVERIFIED"
         choices = result.get("choices")
@@ -315,6 +301,8 @@ def test_local(state, role):
     if cfg is None or role not in cfg.get("pending_connections", {}):
         raise ValueError("Register a pending local endpoint before testing it.")
     row = cfg["pending_connections"][role]
+    if row["backend"] != "local-endpoint":
+        raise ValueError("Register a pending local endpoint before testing it.")
     port, model = valid_port(row["port"]), valid_model_id(row["model"])
     observation = discover_local(port)
     base = {"role": role, "model": model, "endpoint": f"http://127.0.0.1:{port}",
@@ -333,6 +321,144 @@ def test_local(state, role):
     return base | {"status": tested, "generation_verified": tested == "GENERATION_VERIFIED"}
 
 
+def answer_local(state, role, request, *, confirm):
+    """Use a pending loopback specialist only for this explicit answer request."""
+    if role not in ("code", "document", "reasoning"):
+        raise ValueError("Only specialist roles can use a loopback answer.")
+    cfg = setup.load_settings(state)
+    if cfg is None or role not in cfg.get("pending_connections", {}):
+        raise ValueError("Register a pending local endpoint before requesting an answer.")
+    row = cfg["pending_connections"][role]
+    if row["backend"] != "local-endpoint":
+        raise ValueError("Register a pending local endpoint before requesting an answer.")
+    profile = model_transport.LoopbackProfile(role,row["port"],row["model"])
+    prepared = model_transport.AnswerRequest(profile,request,cfg.get("language","ko"))
+    base = {"role":role, "model":profile.model, "endpoint":profile.endpoint,
+            "adapter":"ANSWER_ONLY", "generation_verified":False,
+            "active_profile_preserved":True, "execution_authority":False}
+    # Preview the exact body and the fixed destination before any request.
+    if confirm(profile,prepared.body()) != "YES":
+        return base | {"status":"CANCELLED"}
+    if setup.load_settings(state) != cfg:
+        return base | {"status":"STALE_PROFILE"}
+    observation = discover_local(profile.port)
+    if setup.load_settings(state) != cfg:
+        return base | {"status":"STALE_PROFILE"}
+    if observation["status"] != "CONNECTED":
+        return base | {"status":observation["status"]}
+    if profile.model not in observation["models"]:
+        return base | {"status":"MODEL_NOT_FOUND"}
+    try:
+        answer = model_transport.complete(prepared)
+    except model_transport.TransportFailure as exc:
+        if setup.load_settings(state) != cfg:
+            return base | {"status":"STALE_PROFILE"}
+        return base | {"status":str(exc)}
+    if setup.load_settings(state) != cfg:
+        return base | {"status":"STALE_PROFILE"}
+    # This is untrusted user-facing text, never a plan, tool call, or proof of
+    # correctness. The receipt contains only transfer metadata and hashes.
+    return base | {"status":"COMPLETED_ANSWER", "text":answer.text,
+                   "output_trust":"untrusted_model_text", "response_validated":True,
+                   "receipt":asdict(answer.receipt)}
+
+
+def connect_anthropic(state, role, model):
+    """Register one offline pending profile; do not resolve keys or send requests."""
+    profile = anthropic_transport.AnthropicProfile(role,model)
+    cfg = setup.load_settings(state)
+    if cfg is None:
+        raise ValueError("Run blusil setup before registering a specialist connection.")
+    row = {"backend":"anthropic-api", "model":profile.model,
+           "env_key":profile.credential_env, "status":"pending-adapter"}
+    pending = cfg.get("pending_connections", {}) | {role:row}
+    setup.save_settings(state,cfg | {"pending_connections":pending},expected=cfg)
+    return {"status":"CONFIGURED", "role":role, "model":profile.model, "endpoint":profile.endpoint,
+            "registration":"PENDING_PROFILE_SAVED", "active_profile_preserved":True,
+            "adapter":"ANSWER_ONLY", "authentication":"UNVERIFIED", "generation_verified":False,
+            "execution_authority":False}
+
+
+def _resolve_anthropic_credential(name):
+    # Called only after this request's exact user consent and settings check.
+    if name != anthropic_transport.CREDENTIAL_ENV:
+        raise ValueError("Invalid credential reference.")
+    return os.environ.get(anthropic_transport.CREDENTIAL_ENV)
+
+
+def answer_anthropic(state, role, request, *, confirm):
+    """An explicit answer, not an active provider, verifier, or project task."""
+    if role not in ("code","document","reasoning"):
+        raise ValueError("Only specialist roles can use an Anthropic answer.")
+    cfg = setup.load_settings(state)
+    if cfg is None or role not in cfg.get("pending_connections",{}):
+        raise ValueError("Register a pending Anthropic profile before requesting an answer.")
+    row = cfg["pending_connections"][role]
+    if row["backend"] != "anthropic-api":
+        raise ValueError("Register a pending Anthropic profile before requesting an answer.")
+    profile = anthropic_transport.AnthropicProfile(role,row["model"],row["env_key"])
+    prepared = anthropic_transport.AnthropicAnswerRequest(profile,request,cfg.get("language","ko"))
+    base = {"role":role, "model":profile.model, "endpoint":profile.endpoint,
+            "adapter":"ANSWER_ONLY", "generation_verified":False,
+            "active_profile_preserved":True, "execution_authority":False}
+    stale = False
+
+    def unchanged():
+        nonlocal stale
+        try:
+            stale = stale or setup.load_settings(state) != cfg
+        except (OSError, ValueError):
+            stale = True
+        if stale:
+            raise model_transport.TransportFailure("STALE_PROFILE")
+
+    def approved(p,body):
+        decision = confirm(p,body)
+        if decision == "YES":
+            unchanged()
+        return decision
+
+    def resolve(name):
+        unchanged()
+        key = _resolve_anthropic_credential(name)
+        unchanged()
+        return key
+
+    try:
+        answer = anthropic_transport.complete(prepared,approved,resolve)
+        unchanged()
+    except model_transport.TransportFailure as exc:
+        if not stale and str(exc) != "CANCELLED":
+            try:
+                unchanged()
+            except model_transport.TransportFailure:
+                pass
+        return base | {"status":"STALE_PROFILE" if stale else str(exc)}
+    return base | {"status":"COMPLETED_ANSWER","text":answer.text,
+                   "output_trust":"untrusted_model_text","response_validated":True,
+                   "receipt":asdict(answer.receipt)}
+
+
+def _confirm_anthropic_answer(profile,body):
+    # Require a visible interactive confirmation channel for metered requests.
+    # TTY presence is not authentication or proof of human identity.
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        print("Anthropic answers require an interactive terminal for the transfer preview and YES confirmation.",
+              file=sys.stderr)
+        return None
+    for line in anthropic_transport.preview_lines(profile,body):
+        print(line,file=sys.stderr)
+    print("Type YES: ",end="",file=sys.stderr,flush=True)
+    return sys.stdin.readline(16).removesuffix("\n")
+
+
+def _confirm_local_answer(profile, body):
+    for line in model_transport.preview_lines(profile,body):
+        print(line,file=sys.stderr)
+    print("Type YES: ",end="",file=sys.stderr,flush=True)
+    return sys.stdin.readline(16).removesuffix("\n")
+
+
 def configure(parser):
     actions = parser.add_subparsers(dest="model_action", required=True)
     check = actions.add_parser("status", help="inspect model connection profiles without sending requests")
@@ -341,6 +467,15 @@ def configure(parser):
     discovery.add_argument("--port", type=int, required=True)
     smoke = actions.add_parser("test-local", help="explicitly send one synthetic generation check to a registered pending specialist")
     smoke.add_argument("role")
+    answer = actions.add_parser("answer-local", help="answer-only text from a pending local specialist after exact transfer consent")
+    answer.add_argument("role")
+    answer.add_argument("--request", required=True)
+    external = actions.add_parser("answer-anthropic", help="one external Anthropic text answer after exact consent")
+    external.add_argument("role")
+    external.add_argument("--request", required=True)
+    anthro = actions.add_parser("connect-anthropic", help="register a pending Anthropic model offline without changing the active specialist")
+    anthro.add_argument("role")
+    anthro.add_argument("--model", required=True)
     connection = actions.add_parser("connect-local", help="save a pending loopback connection without replacing the active specialist")
     connection.add_argument("role")
     connection.add_argument("--port", type=int, required=True)
@@ -354,6 +489,12 @@ def cli(args):
         return discover_local(args.port)
     if args.model_action == "test-local":
         return test_local(args.state, args.role)
+    if args.model_action == "answer-local":
+        return answer_local(args.state,args.role,args.request,confirm=_confirm_local_answer)
+    if args.model_action == "connect-anthropic":
+        return connect_anthropic(args.state,args.role,args.model)
+    if args.model_action == "answer-anthropic":
+        return answer_anthropic(args.state,args.role,args.request,confirm=_confirm_anthropic_answer)
     if args.model_action == "connect-local":
         return connect_local(args.state, args.role, args.port, args.model)
     raise ValueError("Unknown model connection command")

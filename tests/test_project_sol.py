@@ -230,6 +230,78 @@ class ProjectSolTests(unittest.TestCase):
             self.assertIsNone(work.status(self.db, result['id'])['approval'])
         self.assertFalse(list(self.out.iterdir()))
 
+    def test_fail_review_stores_bounded_reason_but_never_rejected_diff(self):
+        from ownerchef import project_work as work
+        from ownerchef.real_document import digest
+        transport, counts = self.transport(reject=True)
+
+        def send(role, packet):
+            answer, receipt = transport(role, packet)
+            if role == 'review':
+                verdict = json.loads(answer)
+                verdict['reason_code'] = 'LOGIC_ERROR'
+                answer = json.dumps(verdict)
+                receipt['output_sha256'] = digest(answer.encode())
+            return answer, receipt
+
+        result = self.plan(send, independent=False)
+        self.assertEqual(result['status'], 'BLOCKED')
+        self.assertEqual(result['reason'], 'CODEX_REVIEW_REJECTED')
+        proof = result['plan']['codex_sol']['review']
+        self.assertEqual(proof['reason_code'], 'LOGIC_ERROR')
+        self.assertEqual(proof['verdict'], 'FAIL')
+        self.assertEqual(result['plan']['changes'], [])
+        self.assertIsNone(work.status(self.db, result['id'])['approval'])
+        self.assertFalse(list(self.out.iterdir()))
+        self.assertIn('return a+b', (self.repo/'calc.py').read_text())
+        self.assertNotIn('return a*b', json.dumps(result))
+        self.assertEqual(counts[-1], 'review')
+
+    def test_review_reason_schema_fails_closed(self):
+        from ownerchef.real_document import digest
+        for code, verdict in [('LOGIC_ERROR', 'PASS'), ('arbitrary private text', 'FAIL'),
+                              (None, 'FAIL'), (['LOGIC_ERROR'], 'FAIL')]:
+            transport, _ = self.transport(reject=True)
+
+            def send(role, packet):
+                answer, receipt = transport(role, packet)
+                if role == 'review':
+                    raw = json.loads(answer)
+                    raw.update(verdict=verdict, reason_code=code)
+                    answer = json.dumps(raw)
+                    receipt['output_sha256'] = digest(answer.encode())
+                return answer, receipt
+
+            result = self.plan(send, independent=False)
+            self.assertEqual(result['status'], 'BLOCKED')
+            self.assertEqual(result['reason'], 'CODEX_MALFORMED_REVIEW')
+            self.assertEqual(result['plan']['changes'], [])
+            self.assertIsNone(result['approval'])
+            self.assertNotIn('arbitrary private text', json.dumps(result))
+        self.assertFalse(list(self.out.iterdir()))
+
+    def test_reviewer_affected_path_must_be_explicitly_selected(self):
+        from ownerchef.real_document import digest
+        for path in ('calc.py','tests/test_calc.py'):
+            transport, _ = self.transport(reject=True)
+            def send(role, packet):
+                answer, receipt = transport(role, packet)
+                if role == 'review':
+                    answer = json.dumps(dict(json.loads(answer), reason_code='LOGIC_ERROR', affected_path=path))
+                    receipt['output_sha256'] = digest(answer.encode())
+                return answer, receipt
+            result = self.plan(send, independent=False)
+            self.assertEqual(result['status'],'BLOCKED')
+            self.assertEqual(result['plan']['changes'],[])
+            self.assertIsNone(result['approval'])
+            if path=='calc.py':
+                self.assertEqual(result['reason'],'CODEX_REVIEW_REJECTED')
+                self.assertEqual(result['plan']['codex_sol']['review']['affected_path'],path)
+            else:
+                self.assertEqual(result['reason'],'CODEX_MALFORMED_REVIEW')
+                self.assertNotIn('affected_path',result['plan']['codex_sol']['review'])
+        self.assertFalse(list(self.out.iterdir()))
+
     def test_stale_source_after_consent_never_reaches_worker(self):
         from ownerchef import project_work as work
         send, counts = self.transport()

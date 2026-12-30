@@ -24,7 +24,9 @@ _SECRET = re.compile(
 NOTICE = ('External transfer to OpenAI via Codex CLI (gpt-6.2-sol, existing ChatGPT login). '
           'Review the exact source and goal below for private data or secrets. A malformed or timed-out '
           'worker can receive the same packet once more. A separate Codex session receives the goal and '
-          'exact proposed diff. Type YES to authorize these transfers for this request.')
+          'exact proposed diff. If contract review was explicitly selected, the reviewer also receives only '
+          'the exact signature and docstring prefixes from these already shown scoped worker excerpts. '
+          'Type YES to authorize these transfers for this request.')
 
 
 def consent_lines(packets):
@@ -98,7 +100,10 @@ def _review_packet(plan, changes):
     candidate = _candidate(plan, changes)
     tag = digest(canonical(candidate))
     diff = [{key: change[key] for key in ('path', 'before', 'after', 'scope') if key in change} for change in changes]
-    packet = canonical({'goal': plan['request'], 'changes': diff, 'candidate_sha256': tag})
+    body = {'goal': plan['request'], 'changes': diff, 'candidate_sha256': tag}
+    if 'review_contracts' in plan:
+        body['contracts'] = plan['review_contracts']
+    packet = canonical(body)
     return packet, tag
 
 
@@ -311,13 +316,27 @@ def execute(plan, project, files, packets, parallel, executable, send, ensure_cu
         verdict = _decode(message)
     except (ValueError, RecursionError):
         return [], proof, 'CODEX_MALFORMED_REVIEW'
-    if (type(verdict) is not dict or verdict.keys() != {'candidate_sha256', 'verdict'}
-        or verdict['verdict'] not in ('PASS', 'FAIL')):
+    if type(verdict) is not dict or verdict.get('verdict') not in ('PASS', 'FAIL'):
+        return [], proof, 'CODEX_MALFORMED_REVIEW'
+    fields = {'candidate_sha256', 'verdict'}
+    # Legacy FAIL remains blocked; newer reviewers may add only a fixed code.
+    if verdict['verdict'] == 'FAIL' and set(verdict) in (fields | {'reason_code'},
+                                                        fields | {'reason_code', 'affected_path'}):
+        if (type(verdict['reason_code']) is not str
+            or verdict['reason_code'] not in ('LOGIC_ERROR', 'REQUIREMENT_MISMATCH', 'SCOPE_CONFLICT',
+                                             'MISSING_CONTEXT', 'REGRESSION_RISK', 'SAFETY_RISK', 'OTHER')
+            or (verdict.get('affected_path') is not None
+                and (type(verdict['affected_path']) is not str or verdict['affected_path'] not in packets))):
+            return [], proof, 'CODEX_MALFORMED_REVIEW'
+    elif set(verdict) != fields:
         return [], proof, 'CODEX_MALFORMED_REVIEW'
     if verdict['candidate_sha256'] != tag:
         return [], proof, 'CODEX_REVIEW_BINDING_MISMATCH'
     proof['review']['verdict'] = verdict['verdict']
     if verdict['verdict'] == 'FAIL':
+        proof['review']['reason_code'] = verdict.get('reason_code', 'UNSPECIFIED')
+        if 'affected_path' in verdict:
+            proof['review']['affected_path'] = verdict['affected_path']
         return [], proof, 'CODEX_REVIEW_REJECTED'
     try:
         ensure_current()
@@ -330,6 +349,9 @@ def verify(plan):
     """Revalidate the sealed successful receipts and their exact review binding."""
     proof = plan['codex_sol']
     cards = proof['cards']
+    if 'review_contracts' in plan:
+        from .project_review_contracts import verify_shape
+        verify_shape(plan['review_contracts'], cards)
     threads = [receipt['thread_id'] for card in cards for attempt in card['attempts']
                if (receipt := attempt['receipt']) and receipt['thread_id']]
     review = proof['review']
@@ -346,7 +368,7 @@ def verify(plan):
                or any(a['reason'] is None or a['receipt'] is not None
                       and not _receipt_ok(a['receipt'], c['input_sha256'], complete=False)
                       for a in c['attempts'][:-1]) for c in cards)
-        or review['candidate_sha256'] != tag or review['verdict'] != 'PASS'
+        or review['candidate_sha256'] != tag or review['verdict'] != 'PASS' or 'reason_code' in review or 'affected_path' in review
         or not _receipt_ok(review['receipt'], digest(packet), complete=True)
         or (proof['schedule'] == 'sequential' and proof['overlap_ns'] != 0)
         or proof['overlap_ns'] != _overlap([c['attempts'][0]['receipt'] for c in cards])

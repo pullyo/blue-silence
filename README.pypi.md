@@ -8,30 +8,23 @@ Workers' success reports do not by themselves establish completion. Blue Silence
 
 Requires Python 3.11+ and Git on macOS or Linux (WSL2 on Windows).
 
-Run the offline synthetic demonstration directly from the accessible GitHub repository without installing a permanent tool:
+Run the published v0.1.0 offline synthetic demonstration without permanent installation:
 
 ```sh
-uvx --from 'git+https://github.com/pullyo/blue-silence.git' blusil-demo
+uvx --from 'blue-silence==0.1.0' blusil-demo
+uvx --from 'blue-silence==0.1.0' blusil --help
 ```
 
-Once the `blue-silence` distribution is published to PyPI, the equivalent registry command is:
+For a persistent isolated install of that published version:
 
 ```sh
-uvx --from blue-silence blusil-demo
-```
-
-After publication, open the command help with:
-
-```sh
-uvx --from blue-silence blusil --help
-```
-
-For a persistent isolated install from PyPI after publication:
-
-```sh
-uv tool install blue-silence
+uv tool install 'blue-silence==0.1.0'
 blusil-demo
 ```
+
+The first fetch may require internet access. Source-checkout changes after the
+v0.1.0 tag are unreleased; their presence on GitHub does not update this package.
+For development, use a reviewed checkout and `uvx --from . blusil-demo`.
 
 The demonstration uses mock workers and a temporary synthetic repository; it deliberately detects a failed verification, repairs only affected work, and verifies the new snapshot. It needs no model, API key, or paid service.
 

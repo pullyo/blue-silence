@@ -50,3 +50,25 @@ class ConsentDisplayTests(unittest.TestCase):
         self.assertNotIn('\u202e', rendered)
         self.assertNotIn('\x1b', rendered)
         self.assertIn(r'\u202e', rendered)
+
+class ContractReviewPromptTests(unittest.TestCase):
+    def test_legacy_and_opt_in_contract_prompt_are_distinct(self):
+        from unittest.mock import patch
+        from ownerchef import codex_sol as c
+        from ownerchef.real_document import canonical
+        payloads=[]
+        def process(args,**kwargs):
+            payloads.append(kwargs['payload'])
+            kwargs['timing'].extend([1,2])
+            raw=b''.join(json.dumps(e).encode()+b'\n' for e in RealSolEventTests.events)
+            kwargs['on_stdout'](raw)
+            return 0,raw,b''
+        legacy=canonical({'goal':'fix','changes':[],'candidate_sha256':'0'*64})
+        contract=canonical({'goal':'fix','changes':[],'candidate_sha256':'0'*64,'contracts':[]})
+        with patch.object(c,'_process',side_effect=process):
+            transport=c.CodexTransport('/usr/bin/true')
+            transport('review',legacy)
+            transport('review',contract)
+        self.assertTrue(payloads[0].endswith(c.INSTRUCTIONS['review'].encode()+b'\n\n'+legacy))
+        self.assertTrue(payloads[1].endswith(c.INSTRUCTIONS['review_contracts'].encode()+b'\n\n'+contract))
+        self.assertNotEqual(c.INSTRUCTIONS['review'],c.INSTRUCTIONS['review_contracts'])

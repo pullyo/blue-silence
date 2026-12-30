@@ -129,7 +129,7 @@ For coding work, the implemented option is **Codex Sol** (`gpt-6.2-sol`). In an 
 ./blusil --state "$work/setup-state" setup --show
 ```
 
-Choose the preferred language, leave unavailable roles disabled, and select **Codex Sol** in the code step (the `s` option in the plain menu). It requires an existing executable on the local path. The ordinary Codex CLI and Claude Code options store only `pending-adapter` profiles; a pending profile cannot perform inference. Do not mistake an executable path or profile save for execution support. The conversation role is Saku only or disabled.
+Choose the preferred language, leave unavailable roles disabled, and select **Codex Sol** in the code step (the `s` option in the plain menu). It requires an existing executable on the local path. The ordinary Codex CLI and Claude Code options store only `pending-adapter` profiles; those generic CLI profiles cannot perform inference. A registered loopback specialist has a separate [explicit answer-only command](model-connections.md#request-a-text-only-local-specialist-answer), not project/tool execution. Do not mistake an executable path or profile save for execution support. The conversation role is Saku only or disabled.
 
 If using Codex Sol for actual external work, the installed official CLI must report `Logged in using ChatGPT` and support the required disabled-feature and ephemeral/read-only flags. Authentication is checked by BluSil only after explicit external transfer consent; existing login and feature compatibility are not tested by the offline steps here. Provider requests can consume service usage. There is no automatic fallback to an API key or paid adapter.
 
@@ -187,3 +187,28 @@ See [the tool, skill and MCP contract](tool-skill-mcp.md), [the project proposal
 ## Verification of this quickstart
 
 In a disposable local state, the commands were checked against the actual implementation: skill registration selected revision 1, identical registration stayed at revision 1, explicit replacement created revision 2, disable preserved the history and stopped selection, and the actual built-in MCP text operation produced the expected 7 characters, 11 bytes, 2 words. A wrong approval and reuse of the correct consumed approval were both rejected. The explicitly trusted bundled text-server fixture also verified the external stdio lane, tool allowlist, expected SHA-256 digest and rejection of a stale configuration. The no-transfer Codex CLI preview and mocked Codex transport tests exercised decline, exact approval, stale scopes and strict provider authentication/event checks. Seventeen selected local tests passed. No real Codex/Claude request, paid model call, provider login, external installation, or user configuration change was performed. This is local/synthetic evidence, not proof of third-party compatibility or OS isolation.
+
+
+### Optional contract-aware review
+
+Unreleased source-checkout feature; not part of the published v0.1.0 wheel.
+Use `--review-contracts` with `--function NAME` for a single explicit file or
+exactly one `--file-function PATH=NAME` per selected file. The selected definition
+must be a complete, top-level Python function with a docstring and fit the
+existing 4 KiB worker source window. Partial line windows, nested functions and
+methods are not supported by this option. It fails before transfer consent when
+the required contract cannot be extracted; no fallback sends a larger file.
+
+The worker packets and original source scopes are unchanged. The YES preview
+explicitly covers a second transfer of the exact already shown signature and
+docstring prefixes (maximum 2 KiB each, 4 KiB total) to the separate reviewer,
+along with the original goal, exact proposed replacements and candidate hash.
+Each prefix is bound to its originating worker input digest; the complete review
+packet remains limited to 12 KiB and copy verification re-extracts the prefixes
+from the unchanged source. This is not a guarantee of correctness. Copy approval
+and separately trusted local unittest execution remain required.
+
+A FAIL may return only the fixed reason codes LOGIC_ERROR, REQUIREMENT_MISMATCH,
+SCOPE_CONFLICT, MISSING_CONTEXT, REGRESSION_RISK, SAFETY_RISK or OTHER, plus a
+selected affected path or null. Free-form reviewer rationale, unknown codes and
+out-of-scope paths are not accepted. No rejected patch is retained for execution.

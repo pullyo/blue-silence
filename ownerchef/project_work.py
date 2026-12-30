@@ -26,6 +26,17 @@ CREATE TABLE IF NOT EXISTS project_jobs (
  approval TEXT NOT NULL, expires REAL NOT NULL, status TEXT NOT NULL,
  receipt TEXT, test_approval TEXT, test_expires REAL, test_receipt TEXT, reason TEXT
 );
+CREATE TABLE IF NOT EXISTS project_proposal_evidence (
+ job TEXT PRIMARY KEY REFERENCES project_jobs(id),
+ lane TEXT NOT NULL,
+ plan_sha256 TEXT NOT NULL,
+ proof_sha256 TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS project_review_contract_evidence (
+ job TEXT PRIMARY KEY REFERENCES project_jobs(id),
+ plan_sha256 TEXT NOT NULL,
+ proof_sha256 TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS project_test_evidence (
  job TEXT PRIMARY KEY REFERENCES project_jobs(id),
  receipt_sha256 TEXT NOT NULL
@@ -47,7 +58,12 @@ def _json(x):
     return canonical(x).decode('utf-8')
 
 def _row(db,job):
-    row=db.execute('SELECT * FROM project_jobs WHERE id=?',(job,)).fetchone()
+    row=db.execute("""SELECT j.*, p.lane AS proposal_lane,
+                      p.plan_sha256 AS proposal_plan_sha256, p.proof_sha256 AS proposal_proof_sha256,
+                      c.plan_sha256 AS contract_plan_sha256, c.proof_sha256 AS contract_proof_sha256
+                      FROM project_jobs AS j LEFT JOIN project_proposal_evidence AS p ON p.job=j.id
+                      LEFT JOIN project_review_contract_evidence AS c ON c.job=j.id
+                      WHERE j.id=?""",(job,)).fetchone()
     if row is None:
         raise ValueError('unknown project job')
     return row
@@ -62,6 +78,29 @@ def _plan(row):
     plan=json.loads(row['plan'])
     if digest(canonical(plan))!=row['seal']:
         raise ValueError('PLAN_MISMATCH')
+    from . import project_proposal
+    if (row['proposal_lane'] is not None or plan.get('schema')==project_proposal.SCHEMA
+            or 'proposal_backend' in plan):
+        if (row['proposal_lane']!=project_proposal.SCHEMA
+            or row['proposal_plan_sha256']!=row['seal']
+            or plan.get('schema')!=project_proposal.SCHEMA or 'proposal_backend' not in plan
+            or row['proposal_proof_sha256']!=digest(canonical(plan['proposal_backend']))
+            or 'codex_sol' in plan):
+            raise ValueError('PROPOSAL_RECEIPT_MISMATCH')
+        if plan['changes']:
+            try:
+                project_proposal.verify(plan)
+            except (KeyError,IndexError,TypeError,AttributeError,RecursionError) as exc:
+                raise ValueError('PROPOSAL_RECEIPT_MISMATCH') from exc
+        elif row['status']!='BLOCKED':
+            raise ValueError('PROPOSAL_RECEIPT_MISMATCH')
+    if row['contract_plan_sha256'] is not None or 'review_contracts' in plan:
+        if (row['contract_plan_sha256']!=row['seal'] or 'review_contracts' not in plan
+                or 'codex_sol' not in plan or 'proposal_backend' in plan
+                or row['contract_proof_sha256']!=digest(canonical(plan['codex_sol']))):
+            raise ValueError('REVIEW_CONTRACT_BINDING')
+        if not plan['changes'] and row['status']!='BLOCKED':
+            raise ValueError('REVIEW_CONTRACT_BINDING')
     if 'codex_sol' in plan:
         if plan['changes']:
             from .project_sol import verify
@@ -135,9 +174,12 @@ def _local_proposal(files,paths,request,skill,prior,infer,scopes):
 
 
 def create(db,root,output,paths,request,*,infer=None,snapshot=None,skill_binding=_AUTO_SKILL,_repair=None,_sol=None,
-           function=None,replacement=None,file_functions=None):
+           function=None,replacement=None,file_functions=None,_proposal=None,_review_contracts=False):
     from .agent_runtime import _valid_request
     _valid_request(request)
+    if _review_contracts is not False and (_review_contracts is not True or _sol is None
+            or _repair is not None or (function is None and file_functions is None)):
+        raise ValueError('REVIEW_CONTRACT_SCOPE')
     p=cake.load_project(root)
     if snapshot is not None and snapshot != p.snapshot_sha256:
         raise ValueError('STALE_PROJECT_SNAPSHOT')
@@ -158,6 +200,9 @@ def create(db,root,output,paths,request,*,infer=None,snapshot=None,skill_binding
                'output_tail':proof['output_tail'].encode('utf-8')[-1024:].decode('utf-8','ignore')}
     if not 1<=len(paths)<=MAX_EDITS or len(set(paths))!=len(paths) or any(x not in files for x in paths):
         raise ValueError('invalid explicitly selected write scope')
+    if _proposal is not None and (len(paths)!=1 or function is None or _sol is not None
+            or _repair is not None or replacement is not None or file_functions is not None):
+        raise ValueError('model-plan requires exactly one explicit file and function')
     if function is not None and len(paths)!=1:
         raise ValueError('--function requires a single --file')
     explicit={}
@@ -179,7 +224,7 @@ def create(db,root,output,paths,request,*,infer=None,snapshot=None,skill_binding
     for path in paths:
         original_scope=inherited.get(path)
         target=project_scope.selector(original_scope) if original_scope else explicit.get(path,function)
-        scope=project_scope.select(path,files[path],request,target,required=_sol is not None)
+        scope=project_scope.select(path,files[path],request,target,required=_sol is not None or _proposal is not None)
         if scope:
             scopes[path]=scope
     if replacement is not None and (function is None or _sol or _repair):
@@ -200,10 +245,26 @@ def create(db,root,output,paths,request,*,infer=None,snapshot=None,skill_binding
             raise ValueError('REPAIR_EVIDENCE_CHANGED')
 
     reason=None
-    if _sol is not None:
+    if _proposal is not None:
+        from . import project_proposal
+        profile,confirm,check_profile=_proposal
+        def current():
+            ensure_current()
+            check_profile()
+        plan['schema']=project_proposal.SCHEMA
+        changes,proof,reason,size=project_proposal.execute(plan,files,paths[0],scopes[paths[0]],
+                                                          profile,confirm,current)
+        if reason=='PROPOSAL_CONSENT_DECLINED' and proof['worker'] is None:
+            return {'status':'CANCELLED','execution_authority':False}
+        plan['proposal_backend']=proof
+        plan['model_input_bytes']=size
+    elif _sol is not None:
         from . import project_sol
         confirm,independent,executable,transport=_sol
         packets,parallel=project_sol.prepare(p,files,paths,request,independent,scopes)
+        if _review_contracts:
+            from .project_review_contracts import extract
+            plan['review_contracts']=extract(packets)
         if confirm(tuple(packets.values()))!='YES':
             return {'status':'CANCELLED','execution_authority':False}
         ensure_current()
@@ -239,25 +300,53 @@ def create(db,root,output,paths,request,*,infer=None,snapshot=None,skill_binding
     plan['changes']=changes
     if _sol is not None and not reason:
         project_sol.verify(plan)
+    if _proposal is not None and not reason:
+        project_proposal.verify(plan,files)
     return _save(db,plan,reason,_repair)
 
 
 def _save(db,plan,reason=None,_repair=None):
     job='project-'+secrets.token_hex(12)
+    from . import project_proposal
+    seal=digest(canonical(plan))
     with db:
         outcome='BLOCKED' if reason else 'WAITING_APPROVAL'
         db.execute('INSERT INTO project_jobs(id,plan,seal,approval,expires,status,reason) VALUES(?,?,?,?,?,?,?)',
-                   (job,_json(plan),digest(canonical(plan)),_token(),time.time()+APPROVAL_TTL,outcome,reason))
+                   (job,_json(plan),seal,_token(),time.time()+APPROVAL_TTL,outcome,reason))
+        if plan.get('schema')==project_proposal.SCHEMA:
+            db.execute('INSERT INTO project_proposal_evidence(job,lane,plan_sha256,proof_sha256) VALUES(?,?,?,?)',
+                       (job,project_proposal.SCHEMA,seal,digest(canonical(plan['proposal_backend']))))
+        if 'review_contracts' in plan:
+            db.execute('INSERT INTO project_review_contract_evidence(job,plan_sha256,proof_sha256) VALUES(?,?,?)',
+                       (job,seal,digest(canonical(plan['codex_sol']))))
         if _repair is not None and not reason:
             db.execute('INSERT INTO project_repairs(parent_job,child_job) VALUES(?,?)',(_repair['parent_job'],job))
-    return _view(_row(db,job))
+        if 'review_contracts' in plan:
+            checked=_view(_row(db,job))
+    return checked if 'review_contracts' in plan else _view(_row(db,job))
 
 
 def parallel_plan(db,root,output,paths,request,*,confirm,independent=False,executable=None,
-                  snapshot=None,transport=None,function=None,file_functions=None):
+                  snapshot=None,transport=None,function=None,file_functions=None,review_contracts=False):
     return create(db,root,output,paths,request,snapshot=snapshot,skill_binding=None,function=function,
                   file_functions=file_functions,
-                  _sol=(confirm,independent,executable,transport))
+                  _sol=(confirm,independent,executable,transport),_review_contracts=review_contracts)
+
+
+def model_plan(db,state,root,output,paths,request,*,function,confirm,snapshot=None):
+    from . import model_transport, project_sol, setup_wizard
+    cfg=setup_wizard.load_settings(state)
+    row=cfg.get('pending_connections',{}).get('code') if cfg else None
+    if not row:
+        raise ValueError('Register a pending local code endpoint first.')
+    profile=model_transport.LoopbackProfile('code',row['port'],row['model'])
+    if project_sol._SECRET.search(profile.model):
+        raise ValueError('Potential credential in local model identifier.')
+    def check_profile():
+        if setup_wizard.load_settings(state)!=cfg:
+            raise ValueError('STALE_PROFILE')
+    return create(db,root,output,paths,request,snapshot=snapshot,skill_binding=None,
+                  function=function,_proposal=(profile,confirm,check_profile))
 
 
 def _test_outcome(proof):
@@ -301,7 +390,8 @@ def _repair_basis(db,parent_job):
     """Recheck a failed, receipt-bound original project copy. Only one repair level."""
     row=_row(db,parent_job)
     plan=_plan(row)
-    if row['status']!='TESTS_FAILED' or plan.get('repair') is not None or 'improvement' in plan:
+    if (row['status']!='TESTS_FAILED' or plan.get('repair') is not None or 'improvement' in plan
+        or 'proposal_backend' in plan):
         raise ValueError('repair requires a completed failed first-round project')
     if not row['receipt'] or not row['test_receipt']:
         raise ValueError('REPAIR_EVIDENCE_MISSING')
@@ -361,12 +451,21 @@ def _expected(plan,db=None):
             or parent['snapshot_sha256']!=plan['snapshot_sha256']
             or not set(plan['write_scope'])<={c['path'] for c in parent['changes']}):
             raise ValueError('REPAIR_SCOPE_OR_EVIDENCE_CHANGED')
+    if 'proposal_backend' in plan:
+        from .project_proposal import verify
+        verify(plan,result)
     if 'codex_sol' in plan:
         from .project_sol import worker_packet
+        packets={}
         for card,change in zip(plan['codex_sol']['cards'],plan['changes'],strict=True):
             packet=worker_packet(card['path'],result[card['path']],plan['request'],change.get('scope'))
             if digest(packet)!=card['input_sha256']:
                 raise ValueError('CODEX_INPUT_MISMATCH')
+            packets[card['path']]=packet
+        if 'review_contracts' in plan:
+            from .project_review_contracts import extract
+            if extract(packets)!=plan['review_contracts']:
+                raise ValueError('REVIEW_CONTRACT_BINDING')
     for change in plan['changes']:
         path=change['path']
         if path not in plan['write_scope'] or digest(result[path])!=change['source_sha256']:
@@ -610,6 +709,13 @@ def configure(sub):
     p.add_argument('--file-function',action='append',metavar='PATH=NAME[@LINE]',
                    help='explicit bounded function per selected file; repeat once for each --file (instead of --function)')
     p.add_argument('--independent',action='store_true',help='declare the two requested edits independent')
+    p.add_argument('--review-contracts',action='store_true',
+                   help='include exact original scoped function signatures and docstrings in independent review')
+    p=sub.add_parser('model-plan',help='one bounded local model proposal and separately consented review')
+    p.add_argument('root'); p.add_argument('--output-dir',required=True)
+    p.add_argument('--file',action='append',required=True); p.add_argument('--request',required=True)
+    p.add_argument('--function',required=True,metavar='NAME[@LINE]')
+    p.add_argument('--snapshot')
     p=sub.add_parser('repair-plan',help='propose one scoped repair from a failed project copy')
     p.add_argument('id'); p.add_argument('--file',action='append',required=True); p.add_argument('--request',required=True)
     p.add_argument('--codex-sol',action='store_true',help='ask for fresh external consent for this repair')
@@ -633,7 +739,7 @@ def cli(args):
     from .setup_wizard import codex_sol_for,infer_for,require_project_execution
     if args.project_action in {'edit-run','test-run'}:
         require_project_execution(args.state)
-    state=state_root(args.state,create=args.project_action in {'edit-plan','parallel-plan'})
+    state=state_root(args.state,create=args.project_action in {'edit-plan','parallel-plan','model-plan'})
     with locked(state),connect(state) as db:
         if args.project_action=='edit-plan':
             if (args.before is None)!=(args.after is None):
@@ -645,7 +751,16 @@ def cli(args):
         if args.project_action=='parallel-plan':
             return parallel_plan(db,args.root,args.output_dir,args.file,args.request,confirm=_cli_confirm,
                                  independent=args.independent,executable=codex_sol_for(args.state),snapshot=args.snapshot,
-                                 function=args.function,file_functions=args.file_function)
+                                 function=args.function,file_functions=args.file_function,review_contracts=args.review_contracts)
+        if args.project_action=='model-plan':
+            from .project_proposal import preview
+            def confirm(phase,profile,body):
+                for line in preview(phase,profile,body):
+                    print(line,file=sys.stderr)
+                print('Type YES: ',end='',file=sys.stderr,flush=True)
+                return sys.stdin.readline(16).removesuffix('\n')
+            return model_plan(db,args.state,args.root,args.output_dir,args.file,args.request,
+                              function=args.function,confirm=confirm,snapshot=args.snapshot)
         if args.project_action=='repair-plan':
             if args.codex_sol:
                 return repair_plan(db,args.id,args.file,args.request,confirm=_cli_confirm,

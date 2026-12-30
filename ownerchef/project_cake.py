@@ -364,7 +364,7 @@ def cli(args):
     if args.project_action=='improve':
         from .project_improve import cli as improve
         return improve(args)
-    if args.project_action in {'edit-plan','parallel-plan','repair-plan','edit-run','test-run','edit-status','edit-cancel','edit-pause','edit-resume'}:
+    if args.project_action in {'edit-plan','parallel-plan','model-plan','repair-plan','edit-run','test-run','edit-status','edit-cancel','edit-pause','edit-resume'}:
         from . import project_work
         return project_work.cli(args)
     if args.project_action=='plan':

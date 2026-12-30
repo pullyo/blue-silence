@@ -26,7 +26,7 @@ def verify_suite(plan, proof):
 def _parent(db, job):
     row = work._row(db, job)
     plan = work._plan(row)
-    if row["status"] != "TESTS_FAILED" or "repair" in plan:
+    if row["status"] != "TESTS_FAILED" or "repair" in plan or "proposal_backend" in plan:
         raise ValueError("requires a failed project with verified tests")
     receipt = json.loads(row["receipt"])
     files = work._expected(plan, db)

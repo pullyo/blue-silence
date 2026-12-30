@@ -44,15 +44,23 @@ uvx --from 'git+https://github.com/pullyo/blue-silence.git' blusil-demo
 
 A local checkout can use `uvx --from . blusil-demo` instead. An already-built wheel can be used offline with `uvx --offline --from /path/to/blue_silence-0.1.0-py3-none-any.whl blusil-demo` if Python is already available. These commands distinguish the distribution name `blue-silence` from the executable names `blusil` and `blusil-demo`.
 
-**Reserved for after an actual PyPI publication:** the registry commands below will resolve the released package. They are not a verified public installation path until publication and ownership of that distribution are separately confirmed.
+The [published v0.1.0 package](https://pypi.org/project/blue-silence/0.1.0/)
+can be installed or run with a pinned version:
 
 ```sh
-uvx --from blue-silence blusil-demo
-uvx --from blue-silence blusil --help
-uv tool install blue-silence
+uvx --from 'blue-silence==0.1.0' blusil-demo
+uvx --from 'blue-silence==0.1.0' blusil --help
+uv tool install 'blue-silence==0.1.0'
 ```
 
-Direct Git URL installation requires network access and an accessible revision; local source installation was independently tested. For a private checkout, use authorized Git authentication; never put access tokens in a command or URL. Prefer an explicitly reviewed tag or commit for reproducible installation. A bare `pipx install blue-silence` is not offered as a verified command because the package has not been published to a Python package registry. No npm/npx package or agent-plugin distribution has been implemented or published.
+The first registry download may require internet access. The pinned published
+version was verified with a fresh uv cache; the local demo itself needs no model.
+New source-checkout features described as unreleased are not in v0.1.0.
+Use a reviewed checkout for them. Direct Git URL installation requires network
+access and an accessible revision; prefer an explicitly reviewed tag or commit.
+Never put access tokens in a command or URL. pipx uses the same standard package
+metadata, but its executable was not locally tested. No npm/npx package or
+agent-plugin distribution has been implemented or published.
 
 The installed `blusil` command uses `~/.blue-silence-state` by default. It does not silently import the checkout's existing state or credentials. Use `--state` before a command to select an existing compatible state directory explicitly:
 

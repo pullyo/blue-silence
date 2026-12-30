@@ -23,6 +23,8 @@ English · [한국어](README.ko.md)
 - **Selective recovery:** retry the failed work and affected dependents, not everything.
 - **Scoped execution:** explicit file scope and one-use approvals.
 
+**Try the offline mock-worker demo:** `uvx --from 'blue-silence==0.1.0' blusil-demo` · [PyPI 0.1.0](https://pypi.org/project/blue-silence/0.1.0/)
+
 ## Real Codex run: catch a failure, repair, verify
 
 <div align="center">
@@ -39,13 +41,15 @@ This 22-second GIF renders the actual PTY terminal output captured during a seco
 
 Requires Python 3.11+ and local Git on macOS or Linux. On Windows, use WSL2 (the state lock uses POSIX `fcntl.flock`).
 
-One-line package installation directly from GitHub (clone is optional):
+Run the published [blue-silence 0.1.0 package](https://pypi.org/project/blue-silence/0.1.0/) in one command, without a permanent installation or repository clone:
 
 ```sh
-uv tool install 'git+https://github.com/pullyo/blue-silence.git'
-# Or: pipx install 'git+https://github.com/pullyo/blue-silence.git'
-blusil-demo
+uvx --from 'blue-silence==0.1.0' blusil-demo
 ```
+
+The first package fetch may require internet access; the demonstration itself uses mock workers locally.
+
+The published v0.1.0 package is immutable. New pending-provider answer/project features and contract-aware Codex review described below are **unreleased source-checkout features**, not claims about that PyPI wheel. Use a current reviewed checkout to try them.
 
 The offline demo deliberately rejects a wrong result, repairs only the failed work and its dependent card, and verifies the new snapshot. **No model, API key or paid service is required for this demo.**
 
@@ -83,6 +87,19 @@ blue-silence separates planning, execution and independent verification. Within 
 
 ### Other installation options
 
+For a persistent isolated installation of the same published version:
+
+```sh
+uv tool install 'blue-silence==0.1.0'
+blusil-demo
+```
+
+Or, to reproduce the exact source revision used for the v0.1.0 preview, run the pinned Git fallback:
+
+```sh
+uvx --from 'git+https://github.com/pullyo/blue-silence.git@9479301a4a8fd7f41a136922e288e2f4f2520057' blusil-demo
+```
+
 From a local checkout, use `uv tool install .` instead.
 
 ```sh
@@ -90,7 +107,7 @@ git clone https://github.com/pullyo/blue-silence.git
 cd blue-silence
 ```
 
-The offline uv install and standalone commands were tested. pipx uses the same standard packaging metadata but was not directly tested. The installed synthetic demo took about 1.3 seconds in one run; installer time varies. The dependency-free checkout launcher `./install` remains available. The direct URL installs from the accessible repository. [Installation, removal and limitations](docs/install.md).
+The pinned PyPI package was verified in a fresh uv cache with `uvx --no-config --default-index https://pypi.org/simple --from blue-silence==0.1.0 blusil-demo`: one package installed, demo `VERIFIED`, exit 0. The demo itself took 1.580 seconds (excluding installation). The pinned Git installation and local-wheel tests were also verified. The dependency-free checkout launcher `./install` remains available. These are package/demo checks, not evidence of a live model invocation. [Installation, removal and limitations](docs/install.md).
 
 For interactive setup and the console, run `./blusil`. At the `blusil ❯` prompt, enter a natural-language request for registered tools if an optional local model is configured. Use `/demo` explicitly for the no-model synthetic demonstration, `/status` for jobs, and `/inspect <job-id>` for evidence. An empty Enter starts no work.
 
@@ -229,10 +246,18 @@ login status. `models discover-local --port PORT` reads only the fixed
 `127.0.0.1:PORT/v1/models` route; `models connect-local code --port PORT --model ID`
 registers a discovered model as a pending specialist connection without
 replacing the active model or generating anything.
-The generic Codex CLI, Claude Code, API and loopback specialist generation
-adapters remain pending. Local login or model-list success is not proof of
-generation readiness. API configuration checks environment-name presence only;
-no keys are loaded or external requests made. **Codex Sol** is a separate
+`models test-local code` sends a fixed synthetic smoke request. An explicitly
+registered loopback specialist can also answer text through `models answer-local
+code --request "..."` after reviewing the exact payload and typing YES. This
+answer-only lane never activates the profile or feeds project/tool execution;
+a loopback server may relay externally. The unreleased checkout also has an explicit
+Anthropic answer-only path: register a pending profile with `models connect-anthropic code --model ID`,
+then use `models answer-anthropic code --request "..."` with exact payload consent. It reads the
+specified credential only after consent and sends one bounded answer request; live API interoperability
+has not been verified. No default provider activation or project/tool execution is implied.
+Generic Codex CLI, Claude Code, and other provider work-execution adapters remain pending; diagnostics
+do not establish generation readiness. See [Anthropic answer-only boundaries](docs/anthropic-answer-transport.md).
+**Codex Sol** is a separate
 code-role choice for project proposals. See [model connections](docs/model-connections.md).
 The project policy
 controls whether blue-silence can make copies and run tests. The offline core
@@ -310,6 +335,15 @@ Choose **Codex Sol** in the code step of `./blusil setup` to use it for natural-
 Use `--independent` only when you know the edits can be proposed in isolation. By default, two files run sequentially. blue-silence defers a pair connected by a detected Python import path through indexed files. Static imports cover only part of the runtime graph. The command accepts one or two tracked files, one exact replacement per file and up to 4 KiB of source per worker. For larger Python files select a function.
 
 Inspect the displayed goal and selected source excerpts and enter **YES** to send them to OpenAI via the official Codex CLI using its existing ChatGPT login. Each worker receives only its own displayed packet. The separate reviewer receives the goal and exact proposed replacements. A malformed or timed-out worker can get one retry on the same packet. Declining stops before any Codex invocation, and resuming a saved job takes you back to local approval. Secret screening covers common patterns. Inspect the preview for credentials, private data and confidential content before approving it.
+
+**Unreleased contract-aware review:** add `--review-contracts` with explicit `--function NAME` or
+one `--file-function PATH=NAME` per selected file. Each complete top-level Python function must
+have a docstring and fit the existing bounded worker scope. The independent reviewer receives
+the exact signature/docstring prefixes already visible in the approved worker previews, plus the
+goal and proposed diff. No unrelated source is sent. Missing, partial or oversized contracts fail
+closed before transfer. Rejected contract-aware reviews may include a fixed reason code and an
+affected selected path; they never authorize or retain a usable rejected patch. See
+[contract review scope](docs/extensions-quickstart.md#optional-contract-aware-review).
 
 The CLI must support the required flags and report ChatGPT authentication. blue-silence fixes the requested model to `gpt-6.2-sol`, strips inherited API keys and endpoint overrides, and uses fresh empty working directories, ephemeral threads, read-only mode and disabled shell tools, hooks, plugins and subagents. blue-silence rejects tool activity in the CLI event stream. It requires an installation reachable with the standard system or Homebrew executable paths for any wrapper dependencies. It refuses ambient `AGENTS.md` instructions in the default Codex home and temporary-directory ancestors. The installed CLI still uses the real home for authentication and can access resources allowed by the OS. These controls provide no verified OS read isolation. `network_enabled` remains false for arbitrary tools. The per-request Codex transport is the explicit exception.
 

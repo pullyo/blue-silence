@@ -72,7 +72,10 @@ def main(*, default_state=".owner-chef-state"):
     args = parser.parse_args()
     if args.command == "models":
         try:
-            print(json.dumps(model_connections.cli(args), ensure_ascii=False, indent=2))
+            result = model_connections.cli(args)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            if args.model_action in {"answer-local","answer-anthropic"} and result.get("status") not in {"COMPLETED_ANSWER","CANCELLED"}:
+                return 2
             return 0
         except (ValueError, OSError) as exc:
             print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
