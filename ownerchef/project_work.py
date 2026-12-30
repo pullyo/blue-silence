@@ -16,7 +16,7 @@ import sys
 import tempfile
 import time
 
-from . import file_tools, project_cake as cake, skill_registry as skills
+from . import project_scope, file_tools, project_cake as cake, skill_registry as skills
 from .real_document import canonical, digest
 from .approval_gate import APPROVAL_TTL
 
@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS project_jobs (
  approval TEXT NOT NULL, expires REAL NOT NULL, status TEXT NOT NULL,
  receipt TEXT, test_approval TEXT, test_expires REAL, test_receipt TEXT, reason TEXT
 );
+CREATE TABLE IF NOT EXISTS project_test_evidence (
+ job TEXT PRIMARY KEY REFERENCES project_jobs(id),
+ receipt_sha256 TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS project_repairs (
  parent_job TEXT PRIMARY KEY REFERENCES project_jobs(id),
  child_job TEXT NOT NULL UNIQUE REFERENCES project_jobs(id)
@@ -33,7 +37,11 @@ CREATE TABLE IF NOT EXISTS project_repairs (
 """
 MAX_EDITS=4
 _AUTO_SKILL=object()
-TEST_COMMAND=('-B','-s','-m','unittest','discover','-s','tests','-v')
+TEST_COMMAND=('-I','-B',str(Path(__file__).resolve().with_name('project_unittest.py')),
+              'discover','-s','tests','-v')
+TEST_STATES={'TESTS_PASSED','TESTS_FAILED','TESTS_UNVERIFIED'}
+COUNT_KEYS={'reported_tests','passed','skipped','failures','errors',
+            'expected_failures','unexpected_successes'}
 
 def _json(x):
     return canonical(x).decode('utf-8')
@@ -76,21 +84,25 @@ def _view(row):
             'approval':row['approval'] if row['status']=='WAITING_APPROVAL' else None,
             'receipt':json.loads(row['receipt']) if row['receipt'] else None,
             'test_approval':row['test_approval'] if row['status']=='VERIFIED_COPY' else None,
-            'test_receipt':json.loads(row['test_receipt']) if row['test_receipt'] else None,
+            'test_receipt':json.loads(row['test_receipt']) if row['status'] in TEST_STATES else None,
             'execution_authority':False,'os_sandbox_verified':False,
             'test_warning':'Only explicitly trusted project code may run; no OS isolation.'}
 
-def _change(files,args):
+def _change(files,args,scope=None):
     if (args.keys()!={'path','before','after'} or
         any(not isinstance(value,str) or len(value.encode('utf-8'))>4096 for value in args.values())):
         raise ValueError('invalid project edit arguments')
     path=args['path']
     original=files[path]
-    target,syntax=file_tools.expected(original,args,Path(path).suffix.lower())
+    if scope:
+        target,syntax=project_scope.expected(path,original,args,scope)
+        args=args|{'scope':scope}
+    else:
+        target,syntax=file_tools.expected(original,args,Path(path).suffix.lower())
     return args|{'source_sha256':digest(original),'output_sha256':digest(target),'syntax':syntax}
 
 
-def _local_proposal(files,paths,request,skill,prior,infer):
+def _local_proposal(files,paths,request,skill,prior,infer,scopes):
     from .agent_runtime import infer_local,parse_selection
     tool={'name':'project.replace','description':'Propose exact unique replacement within one selected file; no execution.',
           'input_schema':{'type':'object','properties':{k:{'type':'string'} for k in ('path','before','after')},'required':['path','before','after'],'additionalProperties':False}}
@@ -100,6 +112,11 @@ def _local_proposal(files,paths,request,skill,prior,infer):
         packet['prior_test_failure']=prior
     tokens=cake._tokens(request)
     for path in paths:
+        if path in scopes:
+            scope=scopes[path]
+            packet['project_edit_scope'].append({
+                'path':path,'scope':scope,'source':project_scope.window(files[path],scope).decode('utf-8')})
+            continue
         lines=files[path].decode('utf-8').splitlines()
         hits=[i for i,line in enumerate(lines) if any(t in line.casefold() for t in tokens)]
         indices=sorted(set(range(min(8,len(lines))))|{j for i in hits[:6] for j in range(max(0,i-2),min(len(lines),i+3))})
@@ -117,7 +134,8 @@ def _local_proposal(files,paths,request,skill,prior,infer):
     return selected,len(canonical(packet))
 
 
-def create(db,root,output,paths,request,*,infer=None,snapshot=None,skill_binding=_AUTO_SKILL,_repair=None,_sol=None):
+def create(db,root,output,paths,request,*,infer=None,snapshot=None,skill_binding=_AUTO_SKILL,_repair=None,_sol=None,
+           function=None,replacement=None,file_functions=None):
     from .agent_runtime import _valid_request
     _valid_request(request)
     p=cake.load_project(root)
@@ -140,6 +158,32 @@ def create(db,root,output,paths,request,*,infer=None,snapshot=None,skill_binding
                'output_tail':proof['output_tail'].encode('utf-8')[-1024:].decode('utf-8','ignore')}
     if not 1<=len(paths)<=MAX_EDITS or len(set(paths))!=len(paths) or any(x not in files for x in paths):
         raise ValueError('invalid explicitly selected write scope')
+    if function is not None and len(paths)!=1:
+        raise ValueError('--function requires a single --file')
+    explicit={}
+    if file_functions is not None:
+        if (_sol is None or _repair is not None or function is not None
+                or not isinstance(file_functions,(list,tuple))):
+            raise ValueError('--file-function is only for parallel-plan, without --function')
+        for binding in file_functions:
+            if not isinstance(binding,str):
+                raise ValueError('--file-function requires PATH=NAME[@LINE]')
+            path,sep,target=binding.rpartition('=')
+            if not sep or path not in paths or path in explicit or not target:
+                raise ValueError('--file-function requires one unique selected PATH=NAME[@LINE]')
+            explicit[path]=target
+        if set(explicit)!=set(paths):
+            raise ValueError('--file-function requires exactly one binding for each --file')
+    scopes={}
+    inherited={c['path']:c.get('scope') for c in basis['changes']} if _repair else {}
+    for path in paths:
+        original_scope=inherited.get(path)
+        target=project_scope.selector(original_scope) if original_scope else explicit.get(path,function)
+        scope=project_scope.select(path,files[path],request,target,required=_sol is not None)
+        if scope:
+            scopes[path]=scope
+    if replacement is not None and (function is None or _sol or _repair):
+        raise ValueError('literal replacement requires one explicit --function in edit-plan')
     skill=(skills.choose('project',request,skills.registered(db)) if skill_binding is _AUTO_SKILL
            else skills.resolve(db,skill_binding,'project'))
     plan={'schema':'project-copy/v1','root':str(p.root),'output':str(output),'snapshot_sha256':p.snapshot_sha256,
@@ -159,7 +203,7 @@ def create(db,root,output,paths,request,*,infer=None,snapshot=None,skill_binding
     if _sol is not None:
         from . import project_sol
         confirm,independent,executable,transport=_sol
-        packets,parallel=project_sol.prepare(p,files,paths,request,independent)
+        packets,parallel=project_sol.prepare(p,files,paths,request,independent,scopes)
         if confirm(tuple(packets.values()))!='YES':
             return {'status':'CANCELLED','execution_authority':False}
         ensure_current()
@@ -167,7 +211,14 @@ def create(db,root,output,paths,request,*,infer=None,snapshot=None,skill_binding
         plan['codex_sol']=proof
         plan['model_input_bytes']=sum(map(len,packets.values()))
     else:
-        selected,input_bytes=_local_proposal(files,paths,request,skill,prior,infer)
+        if replacement is not None:
+            before,after=replacement
+            selected={'calls':[{'tool':'project.replace','arguments':{
+                'path':paths[0],'before':before,'after':after}}]}
+            input_bytes=0
+            plan['proposal_source']='explicit_literal'
+        else:
+            selected,input_bytes=_local_proposal(files,paths,request,skill,prior,infer,scopes)
         ensure_current()
         if 'clarify' in selected:
             return {'status':'CLARIFY','question':selected['clarify'],'execution_authority':False}
@@ -181,13 +232,17 @@ def create(db,root,output,paths,request,*,infer=None,snapshot=None,skill_binding
             if path not in paths or path in used:
                 raise ValueError('PROJECT_SCOPE_DENIED')
             used.add(path)
-            changes.append(_change(files,args))
+            changes.append(_change(files,args,scopes.get(path)))
         if not 1<=len(changes)<=MAX_EDITS:
             raise ValueError('project edit limit exceeded')
         plan['model_input_bytes']=input_bytes
     plan['changes']=changes
     if _sol is not None and not reason:
         project_sol.verify(plan)
+    return _save(db,plan,reason,_repair)
+
+
+def _save(db,plan,reason=None,_repair=None):
     job='project-'+secrets.token_hex(12)
     with db:
         outcome='BLOCKED' if reason else 'WAITING_APPROVAL'
@@ -199,36 +254,61 @@ def create(db,root,output,paths,request,*,infer=None,snapshot=None,skill_binding
 
 
 def parallel_plan(db,root,output,paths,request,*,confirm,independent=False,executable=None,
-                  snapshot=None,transport=None):
-    return create(db,root,output,paths,request,snapshot=snapshot,skill_binding=None,
+                  snapshot=None,transport=None,function=None,file_functions=None):
+    return create(db,root,output,paths,request,snapshot=snapshot,skill_binding=None,function=function,
+                  file_functions=file_functions,
                   _sol=(confirm,independent,executable,transport))
 
 
-def _repair_basis(db,parent_job):
-    """Recheck a failed, receipt-bound original project copy. Only one repair level."""
-    row=_row(db,parent_job)
-    plan=_plan(row)
-    if row['status']!='TESTS_FAILED' or plan.get('repair') is not None:
-        raise ValueError('repair requires a completed failed first-round project')
-    if not row['receipt'] or not row['test_receipt']:
-        raise ValueError('REPAIR_EVIDENCE_MISSING')
-    receipt=json.loads(row['receipt'])
-    proof=json.loads(row['test_receipt'])
-    files=_expected(plan,db)
-    _check_artifact(plan,receipt,files)
-    if (proof.get('manifest_sha256')!=receipt['manifest_sha256']
+def _test_outcome(proof):
+    # Skips can also represent whole classes or individual subtests. Subtracting
+    # them from testsRun would miscount. Only addSuccess proves a passing case.
+    if any(type(proof.get(k)) is not int or proof[k]<0 for k in COUNT_KEYS):
+        raise ValueError('TEST_RESULT_INVALID')
+    failed=bool(proof['failures'] or proof['errors'] or proof['unexpected_successes'])
+    if (type(proof.get('returncode')) is not int or proof['returncode']!=int(failed)
+            or proof['passed']>proof['reported_tests']):
+        raise ValueError('TEST_RESULT_INCONSISTENT')
+    if failed:
+        return 'TESTS_FAILED'
+    return 'TESTS_PASSED' if proof['passed'] else 'TESTS_UNVERIFIED'
+
+
+def _checked_proof(db,row,plan,receipt):
+    raw=row['test_receipt']
+    stored=db.execute('SELECT receipt_sha256 FROM project_test_evidence WHERE job=?',
+                      (row['id'],)).fetchone()
+    if (not isinstance(raw,str) or not stored or
+            stored[0]!=digest(raw.encode('utf-8'))):
+        raise ValueError('TEST_RECEIPT_MISMATCH')
+    proof=json.loads(raw)
+    if (not isinstance(proof,dict) or _test_outcome(proof)!=row['status']
+        or proof.get('manifest_sha256')!=receipt['manifest_sha256']
         or proof.get('command')!=plan['test_command']
-        or type(proof.get('returncode')) is not int
-        or type(proof.get('reported_tests')) is not int
-        or proof['reported_tests']<0
-        or (proof['returncode']==0 and proof['reported_tests']>0)
+        or proof.get('plan_sha256')!=row['seal']
+        or proof.get('job')!=row['id']
         or proof.get('output_trust')!='untrusted_test_output'
         or not isinstance(proof.get('output_tail'),str)
         or len(proof['output_tail'].encode('utf-8'))>12288
         or not isinstance(proof.get('output_sha256'),str)
         or re.fullmatch(r'[a-f0-9]{64}',proof['output_sha256']) is None
         or proof.get('os_sandbox_verified') is not False):
-        raise ValueError('REPAIR_EVIDENCE_MISMATCH')
+        raise ValueError('TEST_RECEIPT_MISMATCH')
+    return proof
+
+
+def _repair_basis(db,parent_job):
+    """Recheck a failed, receipt-bound original project copy. Only one repair level."""
+    row=_row(db,parent_job)
+    plan=_plan(row)
+    if row['status']!='TESTS_FAILED' or plan.get('repair') is not None or 'improvement' in plan:
+        raise ValueError('repair requires a completed failed first-round project')
+    if not row['receipt'] or not row['test_receipt']:
+        raise ValueError('REPAIR_EVIDENCE_MISSING')
+    receipt=json.loads(row['receipt'])
+    files=_expected(plan,db)
+    _check_artifact(plan,receipt,files)
+    proof=_checked_proof(db,row,plan,receipt)
     binding={'parent_job':parent_job,'parent_plan_sha256':row['seal'],
              'copy_receipt_sha256':digest(row['receipt'].encode('utf-8')),
              'test_receipt_sha256':digest(row['test_receipt'].encode('utf-8')),
@@ -263,10 +343,15 @@ def repair_plan(db,parent_job,paths,request,*,infer=None,confirm=None,executable
 
 
 def _expected(plan,db=None):
-    p=cake.load_project(plan['root'])
+    discovery=plan.get('discovery')
+    p=cake.load_project(plan['root'],discovery=discovery is not None,
+                        local_python=bool(discovery and discovery['local_python']))
     if p.snapshot_sha256!=plan['snapshot_sha256']:
         raise ValueError('STALE_PROJECT_SNAPSHOT')
     result=dict(p.files)
+    if 'improvement' in plan:
+        from .project_improve import basis
+        result=basis(db,plan,result)
     binding=plan.get('repair')
     if binding is not None:
         if db is None:
@@ -278,16 +363,20 @@ def _expected(plan,db=None):
             raise ValueError('REPAIR_SCOPE_OR_EVIDENCE_CHANGED')
     if 'codex_sol' in plan:
         from .project_sol import worker_packet
-        for card in plan['codex_sol']['cards']:
-            packet=worker_packet(card['path'],result[card['path']],plan['request'])
+        for card,change in zip(plan['codex_sol']['cards'],plan['changes'],strict=True):
+            packet=worker_packet(card['path'],result[card['path']],plan['request'],change.get('scope'))
             if digest(packet)!=card['input_sha256']:
                 raise ValueError('CODEX_INPUT_MISMATCH')
     for change in plan['changes']:
         path=change['path']
         if path not in plan['write_scope'] or digest(result[path])!=change['source_sha256']:
             raise ValueError('PROJECT_SCOPE_DENIED')
-        candidate=file_tools.replace(result[path],change)
-        verified,syntax=file_tools.expected(result[path],change,Path(path).suffix.lower())
+        if scope:=change.get('scope'):
+            candidate=project_scope.replace(result[path],change,scope)
+            verified,syntax=project_scope.expected(path,result[path],change,scope)
+        else:
+            candidate=file_tools.replace(result[path],change)
+            verified,syntax=file_tools.expected(result[path],change,Path(path).suffix.lower())
         if candidate!=verified or digest(verified)!=change['output_sha256'] or syntax!=change['syntax']:
             raise ValueError('PROJECT_VERIFICATION_FAILED')
         result[path]=candidate
@@ -310,7 +399,7 @@ def _check_artifact(plan,receipt,expected):
             paths.append((Path(root)/name).relative_to(artifact).as_posix())
             if len(paths)>cake.MAX_FILES:
                 raise ValueError('ARTIFACT_MISMATCH')
-    if set(paths)!=set(expected) or any(cake._read(artifact,p)!=expected[p] for p in paths):
+    if set(paths)!=set(expected) or any(cake._read(artifact,p,discovery='discovery' in plan)!=expected[p] for p in paths):
         raise ValueError('ARTIFACT_MISMATCH')
     if (receipt['manifest_sha256']!=digest(canonical(_manifest(expected))) or
         receipt['changed_paths']!=[c['path'] for c in plan['changes']] or
@@ -323,11 +412,17 @@ def status(db,job):
     plan=_plan(row)
     if row['status'] in {'RUNNING','TEST_RUNNING'}:
         return _block(db,job,'UNRECEIPTED_EXECUTION')
-    if row['status'] in {'VERIFIED_COPY','TESTS_PASSED','TESTS_FAILED'}:
+    if row['status']=='VERIFIED_COPY' or row['status'] in TEST_STATES:
         try:
-            _check_artifact(plan,json.loads(row['receipt']),_expected(plan,db))
+            receipt=json.loads(row['receipt'])
+            _check_artifact(plan,receipt,_expected(plan,db))
         except (ValueError,OSError,KeyError,TypeError):
             return _block(db,job,'ARTIFACT_OR_SOURCE_MISMATCH')
+        if row['status'] in TEST_STATES:
+            try:
+                _checked_proof(db,row,plan,receipt)
+            except (ValueError,TypeError,KeyError):
+                return _block(db,job,'TEST_RECEIPT_MISMATCH')
     return _view(row)
 
 def run(db,job,approval):
@@ -355,6 +450,8 @@ def run(db,job,approval):
             dest.parent.mkdir(parents=True,exist_ok=True)
             with dest.open('xb') as stream:
                 stream.write(content)
+            if 'discovery' in plan and not Path(path).suffix and content.startswith(b'#!'):
+                dest.chmod(0o700)
         receipt={'artifact':str(artifact),'manifest_sha256':digest(canonical(_manifest(expected))),
                  'changed_paths':[c['path'] for c in plan['changes']],
                  'original_preserved':True,'executed':False,'scope':'indexed tracked text only'}
@@ -366,15 +463,19 @@ def run(db,job,approval):
                    (_json(receipt),_token(),time.time()+APPROVAL_TTL,job))
     return status(db,job)
 
-def _tests(artifact,command):
+def _tests(artifact,command,rejected=()):
     env={k:os.environ[k] for k in ('PATH','LANG','TMPDIR') if k in os.environ}
-    deadline=time.monotonic()+120
+    deadline=time.monotonic()+(600 if '--discovery' in command else 120)
+    if rejected:
+        env['BLUSIL_REJECTED_PROBES']=json.dumps(rejected)
     log=bytearray()
-    with subprocess.Popen(command,cwd=artifact,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
-                          start_new_session=True) as child:
-        with selectors.DefaultSelector() as selector:
-            selector.register(child.stdout,selectors.EVENT_READ)
-            try:
+    # The small, dedicated report descriptor is separate from the bounded log.
+    with tempfile.TemporaryFile() as report, subprocess.Popen(
+            command,cwd=artifact,env=env,stdout=report,stderr=subprocess.PIPE,
+            start_new_session=True) as child:
+        try:
+            with selectors.DefaultSelector() as selector:
+                selector.register(child.stderr,selectors.EVENT_READ)
                 while selector.get_map():
                     remaining=deadline-time.monotonic()
                     if remaining<=0:
@@ -387,18 +488,25 @@ def _tests(artifact,command):
                         log.extend(chunk)
                         if len(log)>65536:
                             raise ValueError('TEST_OUTPUT_LIMIT')
-                code=child.wait(timeout=max(0.1,deadline-time.monotonic()))
-            except (ValueError,subprocess.TimeoutExpired):
-                try:
-                    os.killpg(child.pid,signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                child.wait()
-                raise
-    text=log.decode('utf-8','replace')
-    counts=re.findall(r'^Ran (\d+) tests? in ',text,re.MULTILINE)
-    count=int(counts[-1]) if counts else 0
-    return {'returncode':code,'reported_tests':count,'output_sha256':digest(bytes(log)),
+            code=child.wait(timeout=max(0.1,deadline-time.monotonic()))
+        except BaseException:
+            # Ctrl+C reaches the controller, not the separate test session.
+            # Reap the leader and terminate its descendants before returning.
+            try:
+                os.killpg(child.pid,signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            child.wait()
+            raise
+        report.seek(0)
+        record=report.read(32769)
+        if not record or len(record)>32768:
+            raise ValueError('TEST_RESULT_MISSING')
+        counts=json.loads(record)
+        if not isinstance(counts,dict) or counts.keys()!=COUNT_KEYS | {
+                'suite_sha256','omitted_sha256','diagnostics'}:
+            raise ValueError('TEST_RESULT_INVALID')
+    return counts | {'returncode':code,'output_sha256':digest(bytes(log)),
             'output_tail':bytes(log)[-4096:].decode('utf-8','replace'),'output_trust':'untrusted_test_output'}
 
 def test_run(db,job,approval,*,trusted=False):
@@ -416,22 +524,37 @@ def test_run(db,job,approval,*,trusted=False):
         artifact=_check_artifact(plan,json.loads(row['receipt']),expected)
         if not any(p.startswith('tests/') and Path(p).name.startswith('test') and p.endswith('.py') for p in expected):
             raise ValueError('no tracked unittest files')
-        if plan['test_command']!=[sys.executable,*TEST_COMMAND]:
+        expected_command=[sys.executable,*TEST_COMMAND]
+        if 'discovery' in plan:
+            from .project_discovery import command
+            expected_command=command(plan['discovery'])
+        if plan['test_command']!=expected_command:
             raise ValueError('test interpreter changed')
     except (ValueError,OSError,KeyError,TypeError):
         return _block(db,job,'TEST_PREFLIGHT_FAILED')
     with db:
         db.execute("UPDATE project_jobs SET status='TEST_RUNNING' WHERE id=?",(job,))
     try:
-        proof=_tests(artifact,plan['test_command'])
+        rejected=plan.get('improvement',{}).get('rejected_probes',[])
+        proof=_tests(artifact,plan['test_command'],rejected)
+        outcome=_test_outcome(proof)
+        if 'improvement' in plan:
+            from .project_improve import verify_suite
+            if not verify_suite(plan,proof):
+                return _block(db,job,'TEST_SUITE_CHANGED')
         _check_artifact(plan,json.loads(row['receipt']),_expected(plan,db))
+    except KeyboardInterrupt:
+        _block(db,job,'TEST_INTERRUPTED')
+        raise
     except (ValueError,OSError,subprocess.SubprocessError):
         return _block(db,job,'TEST_EXECUTION_OR_ARTIFACT_FAILED')
-    outcome='TESTS_PASSED' if proof['returncode']==0 and proof['reported_tests']>0 else 'TESTS_FAILED'
     proof|={'manifest_sha256':json.loads(row['receipt'])['manifest_sha256'],'command':plan['test_command'],
-            'os_sandbox_verified':False}
+            'job':job,'plan_sha256':row['seal'],'os_sandbox_verified':False}
+    raw=_json(proof)
     with db:
-        db.execute('UPDATE project_jobs SET status=?,test_receipt=? WHERE id=?',(outcome,_json(proof),job))
+        db.execute('INSERT INTO project_test_evidence(job,receipt_sha256) VALUES(?,?)',
+                   (job,digest(raw.encode('utf-8'))))
+        db.execute('UPDATE project_jobs SET status=?,test_receipt=? WHERE id=?',(outcome,raw,job))
     return status(db,job)
 
 def pause(db,job):
@@ -476,10 +599,16 @@ def configure(sub):
     p.add_argument('root'); p.add_argument('--output-dir',required=True)
     p.add_argument('--file',action='append',required=True); p.add_argument('--request',required=True)
     p.add_argument('--snapshot',help='require the reviewed project snapshot before proposing edits')
+    p.add_argument('--function',metavar='NAME[@LINE]',help='Python function or Class.method, optionally centered on a line')
+    p.add_argument('--before',help='literal text for an offline function edit, paired with --after')
+    p.add_argument('--after',help='replacement for --before; no model is invoked')
     p=sub.add_parser('parallel-plan',help='approved external Codex Sol proposals and independent review')
     p.add_argument('root'); p.add_argument('--output-dir',required=True)
     p.add_argument('--file',action='append',required=True); p.add_argument('--request',required=True)
     p.add_argument('--snapshot',help='require the reviewed project snapshot')
+    p.add_argument('--function',metavar='NAME[@LINE]',help='Python function or Class.method in one selected file')
+    p.add_argument('--file-function',action='append',metavar='PATH=NAME[@LINE]',
+                   help='explicit bounded function per selected file; repeat once for each --file (instead of --function)')
     p.add_argument('--independent',action='store_true',help='declare the two requested edits independent')
     p=sub.add_parser('repair-plan',help='propose one scoped repair from a failed project copy')
     p.add_argument('id'); p.add_argument('--file',action='append',required=True); p.add_argument('--request',required=True)
@@ -507,11 +636,16 @@ def cli(args):
     state=state_root(args.state,create=args.project_action in {'edit-plan','parallel-plan'})
     with locked(state),connect(state) as db:
         if args.project_action=='edit-plan':
+            if (args.before is None)!=(args.after is None):
+                raise ValueError('use --before and --after together')
+            replacement=None if args.before is None else (args.before,args.after)
             return create(db,args.root,args.output_dir,args.file,args.request,snapshot=args.snapshot,
-                          infer=infer_for(args.state,'code'))
+                          function=args.function,replacement=replacement,
+                          infer=None if replacement else infer_for(args.state,'code'))
         if args.project_action=='parallel-plan':
             return parallel_plan(db,args.root,args.output_dir,args.file,args.request,confirm=_cli_confirm,
-                                 independent=args.independent,executable=codex_sol_for(args.state),snapshot=args.snapshot)
+                                 independent=args.independent,executable=codex_sol_for(args.state),snapshot=args.snapshot,
+                                 function=args.function,file_functions=args.file_function)
         if args.project_action=='repair-plan':
             if args.codex_sol:
                 return repair_plan(db,args.id,args.file,args.request,confirm=_cli_confirm,
@@ -520,7 +654,18 @@ def cli(args):
         if args.project_action=='edit-run':
             return run(db,args.id,args.approval)
         if args.project_action=='test-run':
-            return test_run(db,args.id,args.approval,trusted=args.trust_project_code)
+            # Non-interactive shell background jobs can inherit SIG_IGN on
+            # exec. This explicitly approved test command still needs to
+            # handle a direct interrupt, terminate the test group, and record
+            # TEST_INTERRUPTED. Leave custom handlers and other commands alone.
+            previous=signal.getsignal(signal.SIGINT)
+            if previous!=signal.SIG_IGN:
+                return test_run(db,args.id,args.approval,trusted=args.trust_project_code)
+            signal.signal(signal.SIGINT,signal.default_int_handler)
+            try:
+                return test_run(db,args.id,args.approval,trusted=args.trust_project_code)
+            finally:
+                signal.signal(signal.SIGINT,previous)
         if args.project_action=='edit-pause':
             return pause(db,args.id)
         if args.project_action=='edit-resume':

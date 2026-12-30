@@ -77,8 +77,34 @@ class LoadingMotionTests(unittest.TestCase):
         from unittest.mock import patch
         from ownerchef.visual.loading import LoadingMotion
 
+        import threading
         for resize in (False, True):
             master, slave = pty.openpty()
+            fragments = bytearray()
+            stop = threading.Event()
+            os.set_blocking(master, False)
+
+            def consume():
+                # A real terminal drains the master while the app renders.
+                # Dense RGB mascot frames can be larger than a macOS PTY's
+                # buffer, so waiting to drain until after writes deadlocks.
+                while not stop.is_set():
+                    if not select.select([master], [], [], 0.02)[0]:
+                        continue
+                    try:
+                        chunk = os.read(master, 65536)
+                    except BlockingIOError:
+                        continue
+                    except OSError as exc:
+                        if exc.errno == errno.EIO:
+                            return
+                        raise
+                    if not chunk:
+                        return
+                    fragments.extend(chunk)
+
+            reader = threading.Thread(target=consume, daemon=True)
+            reader.start()
             try:
                 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
                 motion = LoadingMotion()
@@ -96,9 +122,14 @@ class LoadingMotionTests(unittest.TestCase):
                                     raise KeyboardInterrupt
                     self.assertFalse(motion.active)
                     self.assertIsNone(motion._thread)
-                    output = _drain_pty(master, read_size=64)
-                    self.assertIn(b"\x1b[r", output)
+                    stop.set()
+                    reader.join(1.0)
+                    self.assertFalse(reader.is_alive())
+                    fragments.extend(_drain_pty(master, read_size=64))
+                    self.assertIn(b"\x1b[r", fragments)
             finally:
+                stop.set()
+                reader.join(1.0)
                 os.close(master)
 
     def test_pty_drain_collects_split_escape_sequence(self):

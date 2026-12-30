@@ -1,9 +1,11 @@
 # blue-silence v0.2 재설계 초안 — 교차 검증 기반
 
+> 현재 공개 명칭은 [구성요소 명칭표](component-names.md)를 따릅니다. 아래 기록의 날짜, 당시 구현 범위 및 내부 코드·스키마 이름은 유지합니다.
+
 작성: 2026-12-22 KST
 상태: **제안·검토용. 구현 및 배포 미승인.**
 근거: [독립 리뷰](review-2026-12-22.md), [이전 동적 계획 설계](dynamic-planning.md),
-[Cake](cake-architecture.md), [Kimchi Master](kimchi-master.md),
+[Context Retrieval](cake-architecture.md), [Verified Memory](kimchi-master.md),
 [로컬 모델 실험](local-advisor-pilot.md).
 
 ## 1. 재설계의 판단
@@ -16,7 +18,7 @@ blue-silence의 목적은 모델의 능력을 높이는 것과 작업의 통제 
 Ruff도 통과했지만 새로운 합성 교차 검증에서 중단 지연이 확인됐다.
 첫 배치 후 2카드에서 멈춰야 하는 작업이 3카드 이후 PAUSED가 됐다.
 기존 공개 GitHub CI는 네 환경 모두 실패했으며 수정분은 아직 원격 검증되지 않았다.
-Cake는 선택적 합성 카드 연동, Advisor는 실행권한 없는 연구, Kimchi와 동적 계획은 설계 단계다.
+Context Retrieval는 선택적 합성 카드 연동, Advisor는 실행권한 없는 연구, Verified Memory와 동적 계획은 설계 단계다.
 
 **결론: 기능 확장보다 제어의 신뢰성과 증거의 정확성을 먼저 고친다.**
 이번 문서는 스냅샷에 대한 읽기 전용 계획 미리보기와 고정 합성 테스트만 대상으로 한다.
@@ -33,10 +35,10 @@ Cake는 선택적 합성 카드 연동, Advisor는 실행권한 없는 연구, K
 [Steering: 중단/입력 제어]  ---> 안전한 중단 상태·재검토
         |
         v
-[Cake: 허용 자료 내 원문·관계 확인] ---> UNKNOWN / 불완전
+[Context Retrieval: 허용 자료 내 원문·관계 확인] ---> UNKNOWN / 불완전
         |
         v
-[Advisor: 모델의 판단 후보]  <--- [Kimchi: 승인된 읽기 전용 참고]
+[Advisor: 모델의 판단 후보]  <--- [Verified Memory: 승인된 읽기 전용 참고]
         |
         v
 [Planning Preview: 카드·의존성·검수 조건 제안]
@@ -58,12 +60,12 @@ Cake는 선택적 합성 카드 연동, Advisor는 실행권한 없는 연구, K
 | 계층 | 책임 | 금지하거나 분리할 책임 |
 |---|---|---|
 | Steering | 사용자 입력 및 중단 상태 | 실행 허용 또는 계약 수정 |
-| Cake | 출처·스냅샷 기반 탐색 | 임의 파일 열기, 실행 권한 생성 |
+| Context Retrieval | 출처·스냅샷 기반 탐색 | 임의 파일 열기, 실행 권한 생성 |
 | Advisor | 판단 후보·불확실성 | 도구 호출, 자동 승격 |
 | Planning | 검토 가능한 카드·스케줄 표 | 실제 작업 배정 권한, 셸 문자열 실행 |
 | Controller/Store | 상태의 단일 작성자와 증거 기록 | 검수 기준 완화 |
 | Verifier/Quality | 독립 검수 및 참고 점수 | 모델 출력만으로 완료, 점수 기반 권한 변경 |
-| Kimchi | 검토·재검증된 참고 자료 | 자동 시스템 정책 작성, 자동 기억 승격 |
+| Verified Memory | 검토·재검증된 참고 자료 | 자동 시스템 정책 작성, 자동 기억 승격 |
 
 ## 3. P1: Steering 중단 경계 재설계
 
@@ -104,9 +106,9 @@ Cake는 선택적 합성 카드 연동, Advisor는 실행권한 없는 연구, K
 5. 애니메이션은 일정 시간에 고정된 프레임 수를 가정하지 않고 실제 12개 프레임과
    입력 수락 상태를 판정한다. 시간이 초과되어도 테스트를 숨기거나 통과 처리하지 않는다.
 
-## 4. P2: Cake의 계측 및 근거 재설계
+## 4. P2: Context Retrieval의 계측 및 근거 재설계
 
-기존 Cake는 고정 합성 카드의 첫 허용 파일을 그래프에서 찾아 원문 첫 줄을 가져온다.
+기존 Context Retrieval는 고정 합성 카드의 첫 허용 파일을 그래프에서 찾아 원문 첫 줄을 가져온다.
 그래프 전체를 모델에 전달하지 않으며 적응형 실제 코드 탐색이나 토큰 절감이
 입증된 것은 아니다. 현행 코드는 탐색 상한과 팩 상한을 별도 적용한다.
 
@@ -205,7 +207,7 @@ TaskSpec으로 자동 변환되지 않는다. 모드 `PREVIEW_ONLY`와 검토 �
 계획 수정 후 이전 검토 재사용을 거부한다. 모의 입력에서 스케줄 표의
 순차/병렬/보류 분류를 비교하고, 계획 생성·검토 시 워커 실행이 0인 것을 확인한다.
 
-## 6. Kimchi Master와 Advisor: 검토된 조언만
+## 6. Verified Memory와 Advisor: 검토된 조언만
 
 ### 기억
 
@@ -234,7 +236,7 @@ Qwen 4B 실제 연구: 24문장 중 21개 정답(87.5%), 고정 인식기 12개(
 | 단계 | 범위 | 변경 후보 | 통과 기준 |
 |---|---|---|---|
 | 0 | 중단 경합 수정 | steering.py, console.py, controller.py, tests/test_steering.py | 재현 2카드/3카드 문제 해소, FIFO 증거, 기존 테스트 전부 |
-| 1 | Cake 계측 | cake.py, worker.py, controller.py, tests/test_cake_integration.py | 관측/기대 분리, 공통 예산 검토, 범위·승인·고정 검수 유지 |
+| 1 | Context Retrieval 계측 | cake.py, worker.py, controller.py, tests/test_cake_integration.py | 관측/기대 분리, 공통 예산 검토, 범위·승인·고정 검수 유지 |
 | 2 | 문서 정합성 | docs/cake-architecture.md, docs/kimchi-master.md, README 양국어 | 역사적 기록·현재 구현·연구·설계 분리 |
 | 3 | 교차 검증 | tests/test_logo.py, 기존 테스트, CI | 로컬 3.11·3.14 통과, 원격 Ubuntu/macOS 각 버전 실제 검증 |
 | 4 | 계획 미리보기 연구 | 별도 planning 제안 모듈과 합성 테스트 | 실행 0, 승인 없는 자료/불명확 조건 제외, 스키마 정합성 |

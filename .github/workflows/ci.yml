@@ -1,6 +1,6 @@
 name: CI
 
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 
 permissions:
   contents: read
@@ -11,7 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Pin the macOS runner image to make the alternate allocation explicit.
+        os: [ubuntu-latest, macos-15]
         python-version: ['3.11', '3.14']
     steps:
       - uses: actions/checkout@v7

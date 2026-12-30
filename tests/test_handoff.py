@@ -30,6 +30,15 @@ class HandoffTests(unittest.TestCase):
     def contents(self):
         return {p.name: p.read_bytes() for p in self.state.iterdir() if p.is_file()}
 
+    def test_gate_status_and_handoff_reject_missing_verification(self):
+        self.start()
+        self.cli("verify", "a")
+        with sqlite3.connect(self.state / "chef.sqlite3") as db:
+            db.execute("UPDATE jobs SET verification=NULL WHERE id='a'")
+        db.close()
+        self.assertEqual(self.cli("handoff","a")["status"],"BLOCKED")
+        self.assertEqual(self.cli("status","a")["status"],"BLOCKED")
+
     def test_verified_handoff_contains_only_portable_data(self):
         self.start()
         verified = self.cli("verify", "a")

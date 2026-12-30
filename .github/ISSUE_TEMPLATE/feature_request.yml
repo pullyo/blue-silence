@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest an improvement to blue-silence
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: Please do not include private project data or credentials in a public feature request.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to accomplish? What is difficult today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed improvement
+      description: How should the feature behave?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and tradeoffs
+      description: Include relevant scope, safety, verification or compatibility concerns.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How would we verify this works?
+      description: Suggest a minimal example or observable acceptance test.
+    validations:
+      required: true

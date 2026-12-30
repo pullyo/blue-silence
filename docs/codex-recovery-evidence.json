@@ -1,0 +1,28 @@
+{
+  "type": "execution_record_replay",
+  "fixture": "synthetic, deliberately seeded discount sign bug",
+  "model": "gpt-6.2-sol",
+  "first": {
+    "proposal": "WAITING_APPROVAL",
+    "review": "PASS",
+    "copy": "VERIFIED_COPY",
+    "status": "TESTS_FAILED",
+    "passed": 3,
+    "total": 4,
+    "actual": 3800,
+    "expected": 3200
+  },
+  "repair": {
+    "proposal": "WAITING_APPROVAL",
+    "review": "PASS",
+    "copy": "VERIFIED_COPY",
+    "status": "TESTS_PASSED",
+    "passed": 4,
+    "total": 4
+  },
+  "original_sha256": "2839587e5d59876b83163acf5a5601bd2823688934c04505bd72b0920c9a2a60",
+  "unchanged_test_suite": true,
+  "distinct_worker_reviewer_sessions": 4,
+  "independent_tests_passed": 4,
+  "replay_note": "Frames derived from raw CLI receipts; timing compressed, not live timing."
+}

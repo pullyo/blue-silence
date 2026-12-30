@@ -7,6 +7,7 @@ import os
 import select
 import shlex
 import shutil
+import sqlite3
 import sys
 import tempfile
 import unicodedata
@@ -28,7 +29,7 @@ COMMANDS = {
     "/resume": (" <작업 ID> [우선 카드]", "중단된 작업 재개", 1, 2),
     "/verify": (" <작업 ID>", "고정 버전 검수", 1, 1),
     "/handoff": (" <작업 ID>", "읽기 전용 인계 JSON", 1, 1),
-    "/project-plan": (" <Git 프로젝트> <출력폴더>", "도마 작업 카드 제안부터 검토", 2, 2),
+    "/project-plan": (" <Git 프로젝트> <출력폴더>", "Task Planner · 작업 카드 제안 검토", 2, 2),
     "/project-parallel": (" <Git 프로젝트> <출력폴더>", "Codex Sol 작업 카드 검토와 OpenAI 전송 승인", 2, 2),
     "/project-edit": (" <Git 프로젝트> <출력폴더> <파일...>", "프로젝트 수정 계획", 3, 6),
     "/project-repair": (" <실패 작업 ID> <파일...>", "실패한 수정안 일부 재검토", 2, 5),
@@ -152,7 +153,28 @@ class ConsoleBoard(ui.Board):
         self.line(self.paint(t("  /status  작업 목록   /inspect  상세   /help  도움말"), "2"))
 
     def welcome(self):
+        state,cfg,project = getattr(self,"startup_context",(None,None,None))
         width, height = shutil.get_terminal_size((80, 24))
+        banner = os.environ.get("OWNER_CHEF_BANNER", "")
+        if (not banner and self.color and self.use_terminal_input and width >= 76 and height >= 21
+                and not os.environ.get("OWNER_CHEF_NO_MOTION")):
+            from .visual import startup
+            from . import skill_registry
+            skills = [x['name'] for x in skill_registry.catalog()]
+            count = None
+            try:
+                registered = skill_registry.read_catalog(state) if state is not None else []
+                count = len(registered)
+                skills.extend(x.name for x in registered)
+            except (OSError, ValueError, sqlite3.Error):
+                pass
+            rows = startup.render(width,height,self.language,cfg,project,skills,count)
+            if len(rows) <= height-2:
+                # Clear only the visible viewport; preserve terminal scrollback.
+                sys.stdout.write("\x1b[2J\x1b[H")
+                for row in rows:
+                    self.line(row)
+                return True
         self.line()
         if getattr(self,'language','ko')!='ko':
             self.text_welcome(width)
@@ -442,6 +464,8 @@ def agent_result(board, result, *, preview=False, detail=False):
             board.line("     도구: "+ui.visible(step["tool"]))
         if preview:
             board.line("     "+ui.visible(json.dumps(step["arguments"],ensure_ascii=False)))
+            if "matches" in step:
+                board.line(f"     이 문구의 변경 대상 {step['matches']}곳")
         elif step.get("receipt"):
             receipt=step["receipt"]
             data=receipt.get("result")
@@ -449,6 +473,10 @@ def agent_result(board, result, *, preview=False, detail=False):
                 data=data["structuredContent"]
             if data is not None:
                 board.line("     "+ui.visible(json.dumps(data,ensure_ascii=False)))
+    if preview and result.get("document_matches"):
+        board.line(f"  문서 수정 대상 총 {result['document_matches']}곳 · 원본은 보존됩니다.")
+        if result.get("required_all_matches"):
+            board.line("  동일한 문구가 여러 곳에 있습니다. 한 곳만 바꾸려면 취소하세요.")
     if result.get("reason"):
         board.line("  ! "+ui.visible(result["reason"]))
     if result.get("verification"):
@@ -480,8 +508,11 @@ def agent_request(board, state, request, *, source=None, output=None, parent_id=
         with locked(root),connect(root) as db:
             plan=AgentController(db,root).persist(proposal)
         agent_result(board,plan,preview=True)
-        approved=board._read_prompt("  표시된 호출을 한 번 실행하려면 YES: ")
-        if approved!="YES":
+        bulk=plan.get("required_all_matches")
+        expected=f"ALL {bulk}" if bulk else "YES"
+        prompt=(f"  전체 {bulk}곳을 모두 변경하려면 ALL {bulk} 입력 (그 외 취소): " if bulk else
+                "  표시된 호출을 한 번 실행하려면 YES: ")
+        if board._read_prompt(prompt)!=expected:
             with locked(root),connect(root) as db:
                 AgentController(db,root).cancel(plan["id"])
             board.line("  취소: 도구를 실행하지 않았습니다.")
@@ -492,7 +523,7 @@ def agent_request(board, state, request, *, source=None, output=None, parent_id=
         board.line("  승인 확인 · 실제 도구 실행 중")
         with motion.running("agent"):
             with locked(root),connect(root) as db:
-                result=AgentController(db,root,progress=event).run(plan["id"],plan["approval"])
+                result=AgentController(db,root,progress=event).run(plan["id"],plan["approval"],all_matches=bulk)
             motion.finish(result)
         board.review_motion()
         agent_result(board,result)
@@ -508,12 +539,14 @@ def project_plan_review(board,state,root,output,result,*,sol=False,executable=No
     if result["status"]=="NO_MATCH":
         board.line("  관련 파일을 찾지 못했어요. 함수 이름이나 파일명으로 다시 요청하세요.")
         return
-    board.line("  도마 · 실제 프로젝트 작업 카드 (제안)")
+    board.line("  Task Planner · 실제 프로젝트 작업 카드 (제안)")
     if result.get("skill"):
         board.line("  선택 스킬: "+ui.visible(result["skill"]["name"]))
     for card in result["cards"]:
         board.line("  "+ui.visible(card["card_id"])+": "+ui.visible(card["write_scope"][0]))
         board.line("    "+ui.visible(card["goal"]))
+        if scope:=card.get("scope"):
+            board.line(f"    함수 {ui.visible(scope['name'])} · {scope['first']}–{scope['last']}행")
         if card["depends_on"]:
             board.line("    선행 후보: "+ui.visible(", ".join(card["depends_on"])))
         if card["related_tests"]:
@@ -622,6 +655,8 @@ def project_review(board,state,result):
                 board.line("  스킬: "+ui.visible(plan["skill"]["name"]))
             for c in plan["changes"]:
                 board.line("  "+ui.visible(c["path"]))
+                if scope:=c.get("scope"):
+                    board.line(f"    함수 {ui.visible(scope['name'])} · 수정 허용 {scope['first']}–{scope['last']}행")
                 board.line("    - "+ui.visible(c["before"]))
                 board.line("    + "+ui.visible(c["after"]))
             board.line(f"  출력: {ui.visible(plan['output'])} · 추적 파일 사본")
@@ -656,11 +691,12 @@ def project_review(board,state,result):
             board.line("  또는 /project-resume "+ui.visible(job))
             return
     board.project_paused_id=None
-    label={"TESTS_PASSED":"✓ 테스트 통과","TESTS_FAILED":"! 테스트 실패","CANCELLED":"× 취소","BLOCKED":"! 작업 중단"}.get(result["status"],result["status"])
+    label={"TESTS_PASSED":"✓ 테스트 통과","TESTS_FAILED":"! 테스트 실패",
+           "TESTS_UNVERIFIED":"! 미검증 · 통과한 테스트가 없습니다","CANCELLED":"× 취소","BLOCKED":"! 작업 중단"}.get(result["status"],result["status"])
     board.line("  "+ui.visible(label)+" ("+ui.visible(result["status"])+")")
     if result.get("test_receipt"):
         proof=result["test_receipt"]
-        board.line(f"  테스트 {proof['reported_tests']}개 · 종료 코드 {proof['returncode']}")
+        board.line(f"  통과 {proof['passed']}개 · 건너뜀 {proof['skipped']}개 · 실패 {proof['failures']}개 · 오류 {proof['errors']}개 · 종료 코드 {proof['returncode']}")
         board.line("  자세히: /project-status "+ui.visible(job))
         if result["status"]=="TESTS_FAILED" and not result["plan"].get("repair"):
             project_repair_review(board,state,job)
@@ -742,7 +778,7 @@ def project_goal(board,state,root,output,request,*,sol=False):
     from .project_doma import propose,propose_sol,infer_local
     from .skill_registry import read_catalog
     from .setup_wizard import codex_sol_for,infer_for
-    board.line("  수확 → 도마 · 파일과 작업 카드 제안 중")
+    board.line("  Context Retrieval → Task Planner · 파일과 작업 카드 제안 중")
     try:
         executable=codex_sol_for(state)
         if sol or executable:
@@ -852,10 +888,12 @@ def _main(state,board,*,project=None):
     from .visual.setup_language import translate
     cfg=load_settings(state)
     board.language=cfg.get('language','ko') if cfg else 'ko'
-    board.welcome()
+    board.startup_context = (state,cfg,project)
+    dashboard = board.welcome()
     board.project_paused_id=None
-    board.line(translate(board.language,"  /setup · 모델과 작업 공간 간편 설정"))
-    if project is not None:
+    if not dashboard:
+        board.line(translate(board.language,"  /setup · 모델과 작업 공간 간편 설정"))
+    if project is not None and not dashboard:
         board.line("  프로젝트 세션 · "+ui.visible(str(project[0])))
         board.line("  사본 저장: "+ui.visible(str(project[1])))
         board.line("  자연어로 작업 목표를 말하세요. 원본은 수정하지 않습니다.")
@@ -977,7 +1015,7 @@ def _main(state,board,*,project=None):
                     board.line("  "+ui.visible(info["receipt"]["artifact"]))
                 if info.get("test_receipt"):
                     proof=info["test_receipt"]
-                    board.line(f"  테스트 {proof['reported_tests']}개 · 종료 코드 {proof['returncode']}")
+                    board.line(f"  통과 {proof['passed']}개 · 건너뜀 {proof['skipped']}개 · 실패 {proof['failures']}개 · 오류 {proof['errors']}개 · 종료 코드 {proof['returncode']}")
                     for line in proof["output_tail"].splitlines()[-12:]:
                         board.line("  "+ui.visible(line))
             except (ValueError,OSError) as exc:
@@ -987,9 +1025,10 @@ def _main(state,board,*,project=None):
             request=board._read_prompt("  어떤 코드나 기능을 찾을까요? ")
             if request is None:
                 return 0
-            board.line("  Cake · 읽기 전용 프로젝트 탐색 중")
+            board.line("  Context Retrieval · 읽기 전용 프로젝트 탐색 중")
             try:
-                result=explore(args[0],request)
+                from .setup_wizard import infer_for
+                result=explore(args[0],request,infer=infer_for(state,"code"))
                 cover=result["coverage"]
                 board.line(f"  추적 {cover['tracked']}개 · 탐색 {cover['indexed']}개 · 제외 {cover['skipped']}개")
                 if result["status"]=="CLARIFY":

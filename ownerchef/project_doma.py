@@ -26,10 +26,10 @@ def _seal(result):
 
 def propose_sol(root, request):
     """Find local candidates before any external transfer or scheduling decision."""
-    return propose(root, request, heuristic=True)
+    return propose(root, request, heuristic=True, sol=True)
 
 
-def propose(root, request, *, infer=None, heuristic=False, registered_skills=()):
+def propose(root, request, *, infer=None, heuristic=False, registered_skills=(), sol=False):
     """Propose up to four tracked write candidates, not an approved edit plan.
 
     A model is optional; lexical mode explicitly suggests candidate files rather
@@ -55,6 +55,9 @@ def propose(root, request, *, infer=None, heuristic=False, registered_skills=())
         "request": request, "project_plan_candidates": [],
         "snapshot_sha256": p.snapshot_sha256, "source_trust": "untrusted_project",
     }
+    from . import project_scope
+    scopes = {}
+    problems = []
     requested_symbols = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", request))
     for row in matches:
         path = row["path"]
@@ -64,7 +67,17 @@ def propose(root, request, *, infer=None, heuristic=False, registered_skills=())
         # SQL column mentions; this also anchors the evidence to real source.
         named = [symbol for symbol in p.symbols[path] if symbol["name"] in requested_symbols]
         start = named[0]["line"] if named else max(1, (row["hit_lines"] or [1])[0] - 3)
-        excerpt = cake._excerpt(p, path, start, min(row["lines"], start + 11))
+        last = row["lines"]
+        try:
+            scope = project_scope.select(path, p.files[path], request, required=sol)
+        except ValueError as exc:
+            problems.append(f"{path} · {exc}")
+            continue
+        if scope:
+            scopes[path] = scope
+            start = max(scope["first"], (scope["anchor"] or scope["first"]) - 4)
+            last = scope["last"]
+        excerpt = cake._excerpt(p, path, start, min(last, start + 11))
         candidate = {
             "candidate_id": f"c{len(packet['project_plan_candidates']) + 1}",
             "path": path, "imports": row["imports"][:4],
@@ -84,6 +97,10 @@ def propose(root, request, *, infer=None, heuristic=False, registered_skills=())
                                              "UNKNOWN_UNINDEXED_FILES_OR_ASSETS"],
         "next_action": "Review scope; edit-plan needs explicit files and snapshot; edits and tests need separate approval.",
     }
+    if problems and (explicit or not offered):
+        return _seal(result | {"status": "CLARIFY", "question":
+            "파일과 함수 이름을 지정해 주세요. 예시: calc.py Bill.total 또는 Bill.total@230 · "
+            + problems[0][:450]})
     if not offered:
         return _seal(result | {"status": "NO_MATCH"})
     by_id = {item["candidate_id"]: item["path"] for item in offered.values()}
@@ -137,6 +154,8 @@ def propose(root, request, *, infer=None, heuristic=False, registered_skills=())
                                         "SEPARATELY_APPROVED_TRUSTED_UNITTEST"],
             "status": "UNCONFIRMED",
         })
+        if path in scopes:
+            result["cards"][-1]["scope"] = scopes[path]
     reached = set()
     while new := ({c["card_id"] for c in result["cards"] if set(c["depends_on"]) <= reached} - reached):
         reached |= new

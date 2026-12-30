@@ -36,6 +36,22 @@ pipx install 'git+https://github.com/pullyo/blue-silence.git'
 uv tool install 'git+https://github.com/pullyo/blue-silence.git'
 ```
 
+To run the demonstration without keeping an installed tool:
+
+```sh
+uvx --from 'git+https://github.com/pullyo/blue-silence.git' blusil-demo
+```
+
+A local checkout can use `uvx --from . blusil-demo` instead. An already-built wheel can be used offline with `uvx --offline --from /path/to/blue_silence-0.1.0-py3-none-any.whl blusil-demo` if Python is already available. These commands distinguish the distribution name `blue-silence` from the executable names `blusil` and `blusil-demo`.
+
+**Reserved for after an actual PyPI publication:** the registry commands below will resolve the released package. They are not a verified public installation path until publication and ownership of that distribution are separately confirmed.
+
+```sh
+uvx --from blue-silence blusil-demo
+uvx --from blue-silence blusil --help
+uv tool install blue-silence
+```
+
 Direct Git URL installation requires network access and an accessible revision; local source installation was independently tested. For a private checkout, use authorized Git authentication; never put access tokens in a command or URL. Prefer an explicitly reviewed tag or commit for reproducible installation. A bare `pipx install blue-silence` is not offered as a verified command because the package has not been published to a Python package registry. No npm/npx package or agent-plugin distribution has been implemented or published.
 
 The installed `blusil` command uses `~/.blue-silence-state` by default. It does not silently import the checkout's existing state or credentials. Use `--state` before a command to select an existing compatible state directory explicitly:
@@ -44,7 +60,7 @@ The installed `blusil` command uses `~/.blue-silence-state` by default. It does 
 blusil --state "$HOME/blusil-test-state" status
 ```
 
-The wheel includes the Python application, built-in skills, terminal artwork and synthetic example fixtures. It excludes checkout-local credential files, existing state, and the optional Rust release binary. The native scheduler uses its existing Python fallback when the executable is absent; optional model runtimes and external tools remain separately configured. The optional document-advisor workflow that reads a checkout-local `.env.document-model.json` should continue to be run from the checkout until configured support for packaged installations is added. The installer does not sign in, provision model credentials, or download models.
+The wheel includes the Python application, built-in skills, terminal artwork and synthetic example fixtures. The minimal source distribution builds the package but omits checkout-dependent integration tests, large demonstration media and repository documentation; use a Git checkout for those materials. It excludes checkout-local credential files, existing state, and the optional Rust release binary. The native scheduler uses its existing Python fallback when the executable is absent; optional model runtimes and external tools remain separately configured. The optional document-advisor workflow that reads a checkout-local `.env.document-model.json` should continue to be run from the checkout until configured support for packaged installations is added. The installer does not sign in, provision model credentials, or download models.
 
 Remove the tool using the same manager:
 

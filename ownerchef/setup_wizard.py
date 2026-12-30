@@ -100,7 +100,7 @@ def discover_models(root):
 
 
 def _validate(cfg):
-    if (not isinstance(cfg,dict) or set(cfg)-{'language'}!={'schema','models','workspace','project_policy','network_enabled','automatic_api_fallback'}
+    if (not isinstance(cfg,dict) or set(cfg)-{'language','pending_connections'}!={'schema','models','workspace','project_policy','network_enabled','automatic_api_fallback'}
         or cfg.get('language','ko') not in LANGUAGE_CODES
         or cfg['schema']!=SCHEMA or cfg['network_enabled'] is not False or cfg['automatic_api_fallback'] is not False
         or cfg['project_policy'] not in ('approved-copy','plan-only','strong-isolation-pending')):
@@ -131,6 +131,16 @@ def _validate(cfg):
             if set(row)!={'backend'}:raise ValueError('비활성 모델 설정 오류')
         else:
             raise ValueError('미지원 모델 연결 방식')
+    pending=cfg.get('pending_connections',{})
+    if not isinstance(pending,dict) or not set(pending)<={'code','document','reasoning'}:
+        raise ValueError('Invalid pending specialist connections')
+    for row in pending.values():
+        from .model_connections import valid_model_id, valid_port
+        if (not isinstance(row,dict) or set(row)!={'backend','port','model','status'}
+            or row['backend']!='local-endpoint' or row['status']!='pending-adapter'):
+            raise ValueError('Invalid pending specialist loopback profile')
+        valid_port(row['port'])
+        valid_model_id(row['model'])
     w=cfg['workspace']
     if w is not None:
         if not isinstance(w,dict) or set(w)!={'root','output'} or not all(Path(_plain(w[k],4096)).is_absolute() for k in w):
@@ -158,11 +168,14 @@ def load_settings(state):
         if len(raw)>MAX_BYTES:raise ValueError('설정 크기 초과')
         from .document_advisor import unique
         return _validate(json.loads(raw,object_pairs_hook=unique))
-    except (OSError,TypeError,KeyError,ValueError) as exc:
+    except (OSError,TypeError,KeyError,ValueError,RecursionError) as exc:
         raise ValueError('블루씰 설정을 안전하게 읽을 수 없습니다.') from exc
 
 
-def save_settings(state,cfg):
+_NO_EXPECTATION = object()
+
+
+def save_settings(state,cfg,*,expected=_NO_EXPECTATION):
     from .store import state_root,locked
     cfg=_validate(cfg)
     _require_saku_profile(cfg['models']['chat'])
@@ -171,6 +184,8 @@ def save_settings(state,cfg):
     root=state_root(state)
     target=root/FILE
     with locked(root):
+        if expected is not _NO_EXPECTATION and load_settings(state)!=expected:
+            raise ValueError('Model settings changed; reconnect using the latest settings.')
         if target.is_symlink() or (target.exists() and not target.is_file()):
             raise ValueError('설정 대상이 일반 파일이 아닙니다.')
         fd,name=tempfile.mkstemp(prefix='.settings-',dir=root)
@@ -286,8 +301,8 @@ def run_wizard(state,*,ask=input,say=print,legacy=None,which=shutil.which,intera
         interactive=ask is input and say is print and sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get('TERM') not in (None,'dumb')
     view=SetupView(say,interactive=interactive)
     t=view.tr
+    previous=load_settings(state)
     if choose_language:
-        previous=load_settings(state)
         language=previous.get('language','ko') if previous else 'en'
     else:language='ko'
     view.language=language
@@ -430,6 +445,8 @@ def run_wizard(state,*,ask=input,say=print,legacy=None,which=shutil.which,intera
         cfg=_validate({'schema':SCHEMA,'language':language,'models':models,'workspace':workspace,
                        'project_policy':{'1':'approved-copy','2':'plan-only','3':'strong-isolation-pending'}[option],
                        'network_enabled':False,'automatic_api_fallback':False})
+        if previous and previous.get('pending_connections'):
+            cfg['pending_connections']=previous['pending_connections']
         view.review()
         if choose_language:view.line(t('언어')+'  ·  '+dict(LANGUAGE_OPTIONS)[language])
         for role,row in models.items():view.selected(ROLE_LABELS[role],row)
@@ -441,7 +458,7 @@ def run_wizard(state,*,ask=input,say=print,legacy=None,which=shutil.which,intera
         else:
             view.line(t('네트워크 모델 어댑터 비활성 · 자동 유료 전환 없음'),tone=view.DIM)
         if prompt(view.prompt('설정을 저장하려면 YES'))!='YES':raise Cancel
-        save_settings(state,cfg)
+        save_settings(state,cfg,expected=previous)
         view.result(saved=True)
         return {'status':'SAVED','settings':cfg}
     except (Cancel,EOFError,KeyboardInterrupt):

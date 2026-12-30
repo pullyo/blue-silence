@@ -52,7 +52,9 @@ def _git(root,*args):
         raise ValueError('select a local Git worktree root within inventory budget')
     return r.stdout
 
-def _read(root,path):
+def _read(root,path,*,discovery=False):
+    from .project_scope import MAX_PYTHON
+    limit=MAX_PYTHON if path.endswith('.py') else MAX_FILE_BYTES
     # Open each component without following symbolic links (including parent
     # directories). The final descriptor must be ordinary and size bounded.
     flags=os.O_RDONLY|os.O_NOFOLLOW
@@ -66,19 +68,24 @@ def _read(root,path):
         leaf=os.open(parts[-1],flags|os.O_NONBLOCK,dir_fd=fd)
         with os.fdopen(leaf,'rb') as f:
             before=os.fstat(f.fileno())
-            if not stat.S_ISREG(before.st_mode) or before.st_size>MAX_FILE_BYTES:
+            if not stat.S_ISREG(before.st_mode) or before.st_size>limit:
                 return None
-            data=f.read(MAX_FILE_BYTES+1)
+            data=f.read(limit+1)
             after=os.fstat(f.fileno())
             if (before.st_size,before.st_mtime_ns,before.st_ctime_ns)!=(after.st_size,after.st_mtime_ns,after.st_ctime_ns):
                 raise ValueError('STALE_PROJECT_SNAPSHOT')
-        if len(data)>MAX_FILE_BYTES or b'\0' in data:
+        if discovery and not Path(path).suffix and not data.startswith(b'#!'):
+            return None
+        if discovery and path.endswith('.gif') and 'assets' in Path(path).parts:
+            return data if len(data)<=limit and data.startswith(b'GIF8') else None
+        if len(data)>limit or b'\0' in data:
             return None
         try:
             text=data.decode('utf-8')
         except UnicodeError:
             return None
-        if any(unicodedata.category(c).startswith('C') and c not in '\n\r\t' for c in text):
+        if any(unicodedata.category(c).startswith('C') and c not in '\n\r\t'
+               and not (discovery and path.endswith(".py") and unicodedata.category(c)=="Cn") for c in text):
             return None
         return data
     finally:
@@ -134,12 +141,28 @@ def _graph(files):
         links[p]=tuple(sorted(targets))
     return symbols,links
 
-def load_project(root):
+def load_project(root,*,discovery=False,local_python=False):
     root=Path(root).expanduser().resolve(strict=True)
     if not root.is_dir() or Path(os.fsdecode(_git(root,'rev-parse','--show-toplevel').rstrip(b'\n'))).resolve()!=root:
         raise ValueError('select the explicit Git worktree root')
     raw=_git(root,'ls-files','--cached','-z')
     paths=sorted(set(os.fsdecode(x) for x in raw.split(b'\0') if x))
+    tracked=len(paths)
+    if discovery and local_python:
+        extra=_git(root,'ls-files','--others','--exclude-standard','-z','--','*.py',':(top,glob)*')
+        additions=set()
+        for entry in extra.split(b'\0'):
+            name=os.fsdecode(entry)
+            if name.endswith('.py'):
+                additions.add(name)
+            elif name and '/' not in name and not Path(name).suffix and _eligible(name+'.txt'):
+                try:
+                    data=_read(root,name,discovery=True)
+                except OSError:
+                    continue
+                if data and re.fullmatch(rb'#!(?:/usr/bin/env |/[a-zA-Z0-9_./-]+/)python[0-9.]*',data.splitlines()[0]):
+                    additions.add(name)
+        paths=sorted(set(paths)|additions)
     if len(paths)>MAX_TRACKED:
         raise ValueError('project tracked inventory exceeds limit')
     files={}
@@ -148,13 +171,16 @@ def load_project(root):
     for p in paths:
         try:
             eligible=_eligible(p)
+            if discovery and ((not Path(p).suffix and _eligible(p+".txt")) or
+                              (p.endswith(".gif") and "assets" in Path(p).parts and _eligible(p+".txt"))):
+                eligible=True
         except UnicodeError:
             eligible=False
         if not eligible or len(files)>=MAX_FILES:
             skipped+=1
             continue
         try:
-            data=_read(root,p)
+            data=_read(root,p,discovery=discovery)
         except OSError:
             data=None
         if data is None or size+len(data)>MAX_TOTAL_BYTES:
@@ -168,6 +194,8 @@ def load_project(root):
         raise ValueError('ambiguous case-folded tracked paths')
     symbols,links=_graph(files)
     coverage={'tracked':len(paths),'indexed':len(files),'skipped':skipped,'source_bytes':size}
+    if discovery:
+        coverage.update(tracked=tracked,local_python=len(paths)-tracked)
     seal=digest(canonical(['project-cake/v1',paths,[(p,digest(data)) for p,data in files.items()],coverage]))
     return Project(root,files,symbols,links,seal,coverage)
 
@@ -310,10 +338,12 @@ def configure(parser):
     sub=parser.add_subparsers(dest='project_action',required=True)
     from . import project_work
     project_work.configure(sub)
+    from . import project_improve
+    project_improve.configure(sub)
     session=sub.add_parser('session',help='interactive natural-language selected project session')
     session.add_argument('root',nargs='?')
     session.add_argument('--output-dir')
-    plan=sub.add_parser('plan',help='read-only real-project Doma card proposal')
+    plan=sub.add_parser('plan',help='read-only real-project Task Planner card proposal')
     plan.add_argument('root')
     plan.add_argument('--request',required=True)
     plan.add_argument('--heuristic',action='store_true',help='lexical suggestions, no local model')
@@ -331,6 +361,9 @@ def configure(parser):
             cmd.add_argument('--request',required=True)
 
 def cli(args):
+    if args.project_action=='improve':
+        from .project_improve import cli as improve
+        return improve(args)
     if args.project_action in {'edit-plan','parallel-plan','repair-plan','edit-run','test-run','edit-status','edit-cancel','edit-pause','edit-resume'}:
         from . import project_work
         return project_work.cli(args)

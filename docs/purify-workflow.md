@@ -7,7 +7,7 @@
 | 구성 | 책임 | 지금 가능한 것 |
 |---|---|---|
 | Purify (보안 관문) | 에이전트가 읽을 지침·설정·파일의 위험 신호 및 검사 범위 보고 | 로컬 정적 검사, JSON 결과, 시작 지침 검사 및 통과한 정확한 바이트 반환 |
-| Blue Silence (작업 통제) | 사용자가 선택한 프로젝트 탐색, 계획, 승인, 작업 실행 및 독립 검수 | 읽기 전용 Harvest 지도, 작업별 승인·사본·검수 경로 |
+| Blue Silence (작업 통제) | 사용자가 선택한 프로젝트 탐색, 계획, 승인, 작업 실행 및 독립 검수 | 읽기 전용 Context Retrieval 지도, 작업별 승인·사본·검수 경로 |
 | 외부 파일럿 | 두 도구 결과를 대조하고 읽기 전용 탐색을 시작할지 결정 | 고정된 합성 파일 검사, 내용 해시 대조, 실패 및 변경 시 중지 |
 
 Purify는 위험 패턴을 보고하지만 파일을 자동 수정하거나 소독하지 않습니다. Blue Silence는 Purify 통과를 작업 실행 권한으로 취급하지 않습니다. 둘을 붙여도 운영체제 수준 격리나 악성 코드 차단 성능이 증명되는 것은 아닙니다.
@@ -39,8 +39,8 @@ python3 -B examples/purify_replay.py --purify-root ~/Projects/audit-harness > /t
 2. Purify `scan --json -- PROJECT`의 프로세스 종료값과 JSON 문서를 대조합니다.
 3. 별도로 Purify `preflight --emit -- AGENTS.md`를 실행합니다. 통과 시 반환된 정확한 바이트의 SHA-256을 검사 전 지침 해시와 대조합니다.
 4. 정상 검사, 범위 완전성, 오류 없음, 내용 동일 조건이 모두 성립할 때만 Blue Silence `project map`을 호출합니다.
-5. Harvest 결과의 두 파일별 해시, 스냅샷 해시, 인덱싱 범위 및 실행 권한 없음 표시를 검사합니다. 동일한 허용 파일로 한 번 더 실행해 지도 결과를 비교합니다.
-6. Purify가 위험 패턴을 찾은 별도 합성 지침에서는 종료값과 차단 규칙을 보고하며 Harvest를 호출하지 않습니다.
+5. Context Retrieval 결과의 두 파일별 해시, 스냅샷 해시, 인덱싱 범위 및 실행 권한 없음 표시를 검사합니다. 동일한 허용 파일로 한 번 더 실행해 지도 결과를 비교합니다.
+6. Purify가 위험 패턴을 찾은 별도 합성 지침에서는 종료값과 차단 규칙을 보고하며 Context Retrieval를 호출하지 않습니다.
 7. 정상 검사 후의 파일을 일부러 변경한 사례에서도 이전 허용 결과를 무효화하고 새 검사 요구로 중지합니다.
 
 ```mermaid
@@ -48,7 +48,7 @@ flowchart TD
     A[고정된 합성 파일] --> P[Purify 정적 검사 + 지침 preflight]
     P --> Q{CLEAN · 범위 완전 · 해시 동일}
     Q -->|아니오| X[중지 · 새로운 확인]
-    Q -->|예| H[BluSil 읽기 전용 Harvest]
+    Q -->|예| H[BluSil 읽기 전용 Context Retrieval]
     H --> V[파일별 해시 · 스냅샷 대조]
     V --> M[검사된 지도 증거]
     V -->|불일치| X
@@ -64,14 +64,14 @@ Python 3.15.2의 실제 로컬 실행에서 다음을 확인했습니다. Purify
 |---|---|
 | 정상 합성 프로젝트 | `CLEAN`, 스캔 종료값 0, 검사 파일 2개, `complete=true`, 범위 누락 없음 |
 | 정상 시작 지침 | `preflight` 종료값 0, 반환 40바이트, 입력 해시 동일 |
-| 정상 Harvest | 두 파일의 해시가 같음, `execution_authority=false`, `os_sandbox_verified=false` |
-| 동일 스냅샷 재생 | 두 번의 Harvest 결과가 동일 (`repeat_same=true`) |
+| 정상 Context Retrieval | 두 파일의 해시가 같음, `execution_authority=false`, `os_sandbox_verified=false` |
+| 동일 스냅샷 재생 | 두 번의 Context Retrieval 결과가 동일 (`repeat_same=true`) |
 | 위험 신호 합성 프로젝트 | `HARD_BLOCK`, 스캔 종료값 1, 규칙 `AGT-001`, 검사 파일 2개 |
 | 차단된 시작 지침 | `preflight` 종료값 2, 출력 0바이트 |
-| 차단 후 Harvest | 미실행 (`started=false`) |
+| 차단 후 Context Retrieval | 미실행 (`started=false`) |
 | 이전 허용 이후 파일 변경 | 미실행 (`started=false`) |
 
-정상 상태의 Harvest 스냅샷 해시: `fd05214b7c58822b7ce8fc2a8b470d198c088cd2920655d52d14d52af7e83386`
+정상 상태의 Context Retrieval 스냅샷 해시: `fd05214b7c58822b7ce8fc2a8b470d198c088cd2920655d52d14d52af7e83386`
 
 추가로 Purify 기존 시작 지침 검사 테스트 5개와 Blue Silence 기존 프로젝트 탐색 테스트 7개도 각각 통과했습니다.
 
@@ -96,7 +96,7 @@ Purify의 `hook`은 현재 Claude Code의 PreToolUse 파일 읽기 규약에 대
 
 - **입력 경계**: 등록 스킬, 프로젝트 지침, 모델에게 보여줄 실제 발췌·파일, 외부 도구 설명 및 응답 등 각각의 검사 범위를 명확히 정의합니다.
 - **내용 바인딩**: 신뢰한 게이트가 받은 정확한 bytes, 정책 및 규칙집 해시, 입력 스냅샷과 검사 범위를 작업 계획·승인에 연결합니다. 특히 `preflight --emit`의 통과한 지침 bytes를 실제 로더가 그대로 사용해야 합니다.
-- **TOCTOU 대응**: 이 예제는 검사 전후와 Harvest 직전/직후 해시를 비교하지만, 일반 파일 시스템 경합을 완벽히 막지 않습니다. 일반적인 작업에서 검사 후 경로를 다시 읽어 권한을 얻게 하는 방식은 그대로 사용하면 안 됩니다.
+- **TOCTOU 대응**: 이 예제는 검사 전후와 Context Retrieval 직전/직후 해시를 비교하지만, 일반 파일 시스템 경합을 완벽히 막지 않습니다. 일반적인 작업에서 검사 후 경로를 다시 읽어 권한을 얻게 하는 방식은 그대로 사용하면 안 됩니다.
 - **독립 검수 및 승인**: 작업을 시작하더라도 Controller의 기존 정확한 호출 승인과 실행 영수증, 독립 검수는 유지합니다. Purify 검사 결과만으로 승인·실행 또는 `VERIFIED`로 자동 전이하지 않습니다.
 - **산출물 재검사**: 편집 이후 새로운 결과물이 사용될 때 별도 검사하고 변경된 해시와 새로운 범위에 맞춰 새 승인 필요 여부를 판단합니다.
 - **회귀 테스트**: 정상, 차단, 검사 범위 누락, 해시 변경, 정책 변경, 비정상 종료, 시간 초과, 외부 도구 결과를 자동화된 Controller 경계에서 검증해야 합니다.

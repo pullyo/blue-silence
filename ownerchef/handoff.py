@@ -60,14 +60,7 @@ def export(path, job_id):
                     next_step = "verify_snapshot"
                 elif status == "VERIFIED":
                     try:
-                        receipt = json.loads(row["verification"] or "null")
-                        verifier.validate_receipt(receipt, tree, h)
-                        recorded = db.execute(
-                            "SELECT 1 FROM checks WHERE job=? AND snapshot_hash=? AND receipt=? LIMIT 1",
-                            (job_id, h, row["verification"]),
-                        ).fetchone()
-                        if receipt["exit_code"] != 0 or recorded is None or unresolved_intent:
-                            raise ValueError("no matching successful verifier receipt")
+                        receipt = ctl.verified_receipt(row, tree)
                     except ValueError:
                         status, next_step = "BLOCKED", "review_missing_verification"
                     else:

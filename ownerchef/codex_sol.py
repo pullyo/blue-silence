@@ -26,7 +26,8 @@ OPTIONAL_USAGE = {'cache_write_input_tokens', 'reasoning_output_tokens'}
 
 INSTRUCTIONS = {
     'worker': ('Propose exactly one literal replacement in the given path, using before text present '
-               'in the source packet. Return only JSON with the shape '
+               'in the source packet. If scope is present, source is a Python function or a line window within it. '
+               'Preserve the name, surrounding scope, indentation and line endings. Return only JSON with the shape '
                '{"calls":[{"tool":"project.replace","arguments":{"path":"...","before":"...","after":"..."}}]}. '
                'project.replace is a proposal format. If the supplied context is insufficient or unsafe, '
                'return only {"clarify":"short question"}.'),

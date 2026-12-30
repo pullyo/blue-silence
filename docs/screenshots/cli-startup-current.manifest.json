@@ -1,0 +1,17 @@
+{
+  "method": "Real ownerchef shell PTY output rasterized to PNG; not a native screenshot or mockup",
+  "command": "python3 -B -m ownerchef --state TEMP/state shell",
+  "language": "ko",
+  "pty_cols": 92,
+  "pty_rows": 21,
+  "state": "fresh isolated temporary state; startup captured before any demo command; no model or project configured",
+  "captured_at": "2026-12-30T14:57:27+09:00",
+  "png_sha256": "8b40ba252a907a4f48ad5eb41a39d29d5915d66caee36d25efb75baba30728af",
+  "ansi_sha256": "217949de8c903e21327d3229c8443e8890cf554d009de80b2ea51151c5fbe8bb",
+  "pixels": [
+    1148,
+    584
+  ],
+  "raw": "cli-startup-current.ko.ansi",
+  "png": "cli-startup-current.ko.png"
+}

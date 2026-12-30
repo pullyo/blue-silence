@@ -1,0 +1,359 @@
+"""Connection checks and explicitly requested synthetic loopback generation probes."""
+from __future__ import annotations
+
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import tempfile
+import threading
+import time
+
+from . import setup_wizard as setup
+from .document_advisor import unique
+
+MAX_RESPONSE = 65536
+MAX_MODELS = 128
+TIMEOUT = 2
+MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,255}")
+
+
+def valid_port(port):
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("Invalid loopback port (1–65535).")
+    return port
+
+
+def valid_model_id(model):
+    if not isinstance(model, str) or not MODEL_ID.fullmatch(model):
+        raise ValueError("Invalid local endpoint model ID.")
+    return model
+
+
+def discover_local(port):
+    """GET one fixed loopback route, no DNS, proxies, redirects or credentials."""
+    port = valid_port(port)
+    base = {"endpoint": f"http://127.0.0.1:{port}", "generation_verified": False}
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT)
+    timer = None
+    try:
+        conn.connect()
+        sock = conn.sock
+        if sock is None:
+            raise OSError("No socket")
+        # Bound total request/read time even for a server dripping bytes.
+        expired_event = threading.Event()
+        deadline = time.monotonic() + TIMEOUT
+        def expired():
+            expired_event.set()
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        timer = threading.Timer(TIMEOUT, expired)
+        timer.daemon = True
+        timer.start()
+        conn.request("GET", "/v1/models", headers={"Accept": "application/json", "Accept-Encoding": "identity"})
+        with conn.getresponse() as response:
+            if expired_event.is_set() or time.monotonic() >= deadline:
+                raise ValueError("Local endpoint exceeded deadline")
+            if response.status in (401, 403):
+                return base | {"status": "AUTH_REQUIRED"}
+            if response.status != 200:
+                return base | {"status": "UNAVAILABLE", "reason": "LOCAL_ENDPOINT_HTTP_STATUS"}
+            raw = response.read(MAX_RESPONSE + 1)
+            # read(amt) can return valid-looking partial JSON after EOF even
+            # when Content-Length demanded more bytes. Never accept it.
+            if response.length not in (None, 0):
+                raise ValueError("Incomplete local endpoint response")
+            if expired_event.is_set() or time.monotonic() >= deadline:
+                raise ValueError("Local endpoint exceeded deadline")
+        if len(raw) > MAX_RESPONSE:
+            raise ValueError("Local endpoint response too large")
+        value = json.loads(raw, object_pairs_hook=unique)
+        rows = value.get("data") if isinstance(value, dict) else None
+        if not isinstance(rows, list) or len(rows) > MAX_MODELS:
+            raise ValueError("Unexpected model list")
+        models = [valid_model_id(row.get("id")) if isinstance(row, dict) else valid_model_id(None) for row in rows]
+        if len(set(models)) != len(models):
+            raise ValueError("Duplicate model IDs")
+    except (OSError, http.client.HTTPException, ValueError, UnicodeError, RecursionError):
+        return base | {"status": "UNAVAILABLE", "reason": "LOCAL_ENDPOINT_PROBE_FAILED"}
+    finally:
+        if timer is not None:
+            timer.cancel()
+            timer.join()
+        conn.close()
+    return base | {"status": "CONNECTED", "models": models}
+
+
+def _executable(path):
+    try:
+        return bool(path and Path(path).is_absolute() and Path(path).is_file() and os.access(path, os.X_OK))
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def _configured_cli(row, command):
+    selected = row.get("executable")
+    detected = shutil.which(command)
+    if not _executable(selected):
+        return "UNBOUND" if _executable(detected) else "NOT_INSTALLED"
+    # Do not execute a path merely because a settings file calls it Codex.
+    # Probe only a configured binary matching the installed command on PATH.
+    try:
+        if not _executable(detected) or Path(selected).resolve(strict=True) != Path(detected).resolve(strict=True):
+            return "UNVERIFIED_PATH"
+    except (OSError, ValueError):
+        return "UNVERIFIED_PATH"
+    return "INSTALLED"
+
+
+def _probe_codex(executable, *, sol):
+    """Use the existing bounded official CLI transport. Never emit raw auth output."""
+    from . import codex_sol
+    try:
+        transport = codex_sol.CodexTransport(executable)
+        if sol:
+            transport.authenticate()
+            return "LOCAL_LOGIN_CONFIRMED"
+        with tempfile.TemporaryDirectory(prefix="blusil-codex-status-", dir="/tmp") as directory:
+            code, out, err = codex_sol._process([str(transport.executable), "login", "status"],
+                                                cwd=directory, env=transport.env, timeout=10, limit=8192)
+        lines = [line.strip() for line in (out + b"\n" + err).splitlines()
+                 if line.strip().startswith((b"Logged in", b"Not logged in"))]
+        if code == 0 and lines == [b"Logged in using ChatGPT"]:
+            return "LOCAL_LOGIN_CONFIRMED"
+        if code != 0 and lines == [b"Not logged in"]:
+            return "LOGIN_REQUIRED"
+    except codex_sol.Failure as exc:
+        if sol and str(exc) == "CODEX_CHATGPT_LOGIN_REQUIRED":
+            return "LOGIN_REQUIRED_OR_UNCONFIRMED"
+    except (OSError, ValueError):
+        pass
+    return "UNVERIFIED"
+
+
+def _profile(role, row, *, probe):
+    backend = row["backend"]
+    result = {"backend": backend, "adapter": "PENDING", "availability": "UNVERIFIED",
+              "authentication": "NOT_APPLICABLE", "connection": "UNVERIFIED", "generation_verified": False}
+    if backend == "disabled":
+        return result | {"adapter": "NONE", "availability": "DISABLED"}
+    if backend == "local":
+        result["adapter"] = "BUILTIN"
+        try:
+            config = setup._local_profile(row, role)
+        except (OSError, ValueError):
+            return result | {"availability": "FILES_UNAVAILABLE"}
+        result["model"] = Path(config["model"]).name
+        result["availability"] = "FILES_AVAILABLE"
+        if role == "chat":
+            from .saku_locale import OMLX_CLI, SakuSession
+            result["runtime"] = "INSTALLED" if _executable(OMLX_CLI) else "NOT_INSTALLED"
+            if probe:
+                try:
+                    # Constructor checks metadata only. No server start/model load.
+                    with SakuSession(config):
+                        pass
+                    result["local_metadata"] = "CHECKED"
+                except (OSError, ValueError, TypeError, AttributeError):
+                    result["local_metadata"] = "INVALID"
+        else:
+            result["runtime"] = "MLX_DEPENDENCIES_UNVERIFIED"
+        return result
+    if backend in ("codex-sol", "codex-cli", "claude-cli"):
+        command = "claude" if backend == "claude-cli" else "codex"
+        result["adapter"] = "BUILTIN" if backend == "codex-sol" else "PENDING"
+        result["availability"] = _configured_cli(row, command)
+        result["authentication"] = "UNVERIFIED"
+        if backend == "codex-sol":
+            result["model"] = "gpt-6.2-sol"
+        if probe and result["availability"] == "INSTALLED":
+            if command == "codex":
+                result["authentication"] = _probe_codex(row["executable"], sol=backend == "codex-sol")
+                if result["authentication"] == "LOCAL_LOGIN_CONFIRMED":
+                    result["connection"] = "LOCAL_AUTH_CHECKED"
+                    # Sol also checks the transport's required disabled features.
+                    result["transport_preflight"] = "PASSED" if backend == "codex-sol" else "PENDING_ADAPTER"
+            else:
+                result["authentication"] = "LOCAL_STATUS_CHECK_UNSUPPORTED"
+        return result
+    if backend == "api":
+        # Enumerate environment names only: no secret value is fetched or printed.
+        present = row["env_key"] in set(os.environ.keys())
+        return result | {"availability": "CREDENTIAL_REFERENCE_PRESENT" if present else "CREDENTIAL_REFERENCE_MISSING",
+                         "credential_reference_present": present, "authentication": "UNVERIFIED"}
+    if backend == "local-endpoint":
+        result["model"] = row["model"]
+        result["endpoint"] = f'http://127.0.0.1:{row["port"]}'
+        if probe:
+            observation = discover_local(row["port"])
+            result["availability"] = observation["status"]
+            if observation["status"] == "CONNECTED":
+                result["connection"] = ("LOCAL_CONNECTED" if row["model"] in observation["models"]
+                                        else "MODEL_NOT_FOUND")
+            elif observation["status"] == "AUTH_REQUIRED":
+                result["authentication"] = "AUTH_REQUIRED"
+        return result
+    raise ValueError("Unsupported model connection profile")
+
+
+def status(state, *, probe=False):
+    cfg = setup.load_settings(state)
+    if cfg is None:
+        return {"status": "NOT_CONFIGURED", "profiles": {}, "pending_profiles": {}, "execution_authority": False}
+    return {"status": "CONFIGURED", "probe": probe, "execution_authority": False,
+            "network_enabled": False, "automatic_api_fallback": False,
+            "profiles": {role: _profile(role, cfg["models"][role], probe=probe) for role in setup.ROLES},
+            "pending_profiles": {role: _profile(role, row, probe=probe)
+                                 for role, row in cfg.get("pending_connections", {}).items()}}
+
+
+def connect_local(state, role, port, model):
+    if role not in ("code", "document", "reasoning"):
+        raise ValueError("Only specialist roles can register a loopback connection; Saku remains the conversation model.")
+    port, model = valid_port(port), valid_model_id(model)
+    cfg = setup.load_settings(state)
+    if cfg is None:
+        raise ValueError("Run blusil setup before registering a specialist connection.")
+    observation = discover_local(port)
+    if observation["status"] != "CONNECTED" or model not in observation["models"]:
+        raise ValueError("Selected local model was not found; settings unchanged.")
+    row = {"backend": "local-endpoint", "port": port, "model": model, "status": "pending-adapter"}
+    # A discovered endpoint is not an active inference adapter. Keep the
+    # existing specialist working until explicit future activation is possible.
+    pending = cfg.get("pending_connections", {}) | {role: row}
+    setup.save_settings(state, cfg | {"pending_connections": pending}, expected=cfg)
+    return {"status": "CONNECTED", "role": role, "model": model, "endpoint": observation["endpoint"],
+            "registration": "PENDING_PROFILE_SAVED", "active_profile_preserved": True,
+            "adapter": "PENDING", "generation_verified": False, "execution_authority": False}
+
+
+
+GENERATION_TIMEOUT = 15
+_SMOKE_TOKEN = "BLUSIL_LOCAL_OK"
+
+
+def _probe_local_generation(port, model):
+    """One explicitly requested synthetic POST to an exact loopback model."""
+    port, model = valid_port(port), valid_model_id(model)
+    body = json.dumps({"model": model, "messages": [{"role": "user",
+                     "content": "Reply with exactly this token and nothing else: " + _SMOKE_TOKEN}],
+                     "temperature": 0, "max_tokens": 32, "stream": False},
+                     ensure_ascii=True, separators=(",", ":")).encode("ascii")
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=GENERATION_TIMEOUT)
+    timer = None
+    deadline = time.monotonic() + GENERATION_TIMEOUT
+    try:
+        conn.connect()
+        sock = conn.sock
+        if sock is None:
+            raise OSError("No socket")
+        expired = threading.Event()
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ValueError("Generation probe deadline exceeded")
+        def stop():
+            expired.set()
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        timer = threading.Timer(remaining, stop)
+        timer.daemon = True
+        timer.start()
+        conn.request("POST", "/v1/chat/completions", body=body,
+                     headers={"Content-Type": "application/json", "Accept": "application/json",
+                              "Accept-Encoding": "identity"})
+        with conn.getresponse() as response:
+            if expired.is_set() or time.monotonic() >= deadline:
+                raise ValueError("Generation probe deadline exceeded")
+            if response.status in (401, 403):
+                return "AUTH_REQUIRED"
+            if response.status != 200:
+                return "GENERATION_UNAVAILABLE"
+            if response.getheader("Content-Encoding", "identity").lower() != "identity":
+                raise ValueError("Unexpected encoded response")
+            raw = response.read(MAX_RESPONSE + 1)
+            if response.length not in (None, 0) or len(raw) > MAX_RESPONSE:
+                raise ValueError("Incomplete or oversized generation response")
+            if expired.is_set() or time.monotonic() >= deadline:
+                raise ValueError("Generation probe deadline exceeded")
+        result = json.loads(raw, object_pairs_hook=unique)
+        if not isinstance(result, dict) or result.get("model") != model:
+            return "GENERATION_UNVERIFIED"
+        choices = result.get("choices")
+        if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
+            return "GENERATION_UNVERIFIED"
+        choice = choices[0]
+        message = choice.get("message")
+        if (type(choice.get("index")) is not int or choice.get("index") != 0 or choice.get("finish_reason") != "stop"
+                or not isinstance(message, dict) or message.get("role") != "assistant"
+                or message.get("tool_calls") or message.get("function_call")
+                or not isinstance(message.get("content"), str)
+                or message["content"].strip() != _SMOKE_TOKEN):
+            return "GENERATION_UNVERIFIED"
+        return "GENERATION_VERIFIED"
+    except (OSError, http.client.HTTPException, ValueError, UnicodeError, RecursionError):
+        return "GENERATION_UNAVAILABLE"
+    finally:
+        if timer is not None:
+            timer.cancel()
+            timer.join()
+        conn.close()
+
+
+def test_local(state, role):
+    """Test only a pending specialist; never save, activate or send project data."""
+    if role not in ("code", "document", "reasoning"):
+        raise ValueError("Only a pending specialist can be tested.")
+    cfg = setup.load_settings(state)
+    if cfg is None or role not in cfg.get("pending_connections", {}):
+        raise ValueError("Register a pending local endpoint before testing it.")
+    row = cfg["pending_connections"][role]
+    port, model = valid_port(row["port"]), valid_model_id(row["model"])
+    observation = discover_local(port)
+    base = {"role": role, "model": model, "endpoint": f"http://127.0.0.1:{port}",
+            "adapter": "PENDING", "generation_verified": False,
+            "active_profile_preserved": True, "execution_authority": False,
+            "synthetic_test_only": True}
+    if observation["status"] != "CONNECTED":
+        return base | {"status": observation["status"]}
+    if model not in observation["models"]:
+        return base | {"status": "MODEL_NOT_FOUND"}
+    if setup.load_settings(state) != cfg:
+        return base | {"status": "STALE_PROFILE"}
+    tested = _probe_local_generation(port, model)
+    if setup.load_settings(state) != cfg:
+        return base | {"status": "STALE_PROFILE"}
+    return base | {"status": tested, "generation_verified": tested == "GENERATION_VERIFIED"}
+
+
+def configure(parser):
+    actions = parser.add_subparsers(dest="model_action", required=True)
+    check = actions.add_parser("status", help="inspect model connection profiles without sending requests")
+    check.add_argument("--probe", action="store_true", help="explicitly check local server and supported CLI login status")
+    discovery = actions.add_parser("discover-local", help="GET /v1/models on an explicit 127.0.0.1 port")
+    discovery.add_argument("--port", type=int, required=True)
+    smoke = actions.add_parser("test-local", help="explicitly send one synthetic generation check to a registered pending specialist")
+    smoke.add_argument("role")
+    connection = actions.add_parser("connect-local", help="save a pending loopback connection without replacing the active specialist")
+    connection.add_argument("role")
+    connection.add_argument("--port", type=int, required=True)
+    connection.add_argument("--model", required=True)
+
+
+def cli(args):
+    if args.model_action == "status":
+        return status(args.state, probe=args.probe)
+    if args.model_action == "discover-local":
+        return discover_local(args.port)
+    if args.model_action == "test-local":
+        return test_local(args.state, args.role)
+    if args.model_action == "connect-local":
+        return connect_local(args.state, args.role, args.port, args.model)
+    raise ValueError("Unknown model connection command")

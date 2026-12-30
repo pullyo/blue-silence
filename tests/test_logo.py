@@ -16,7 +16,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-def start_pty(columns=100, reduced=False, rows=30, commands=b"/exit\n", wait_after_prompt=0, term_program="Apple_Terminal", multiplexer=False, banner="cauldron", wait_for_frames=0, require_echo=False):
+def start_pty(columns=100, reduced=False, rows=30, commands=b"/exit\n", wait_after_prompt=0, term_program="Apple_Terminal", multiplexer=False, banner="cauldron", wait_for_frames=0, require_echo=False, language=None, no_color=False):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
     env = os.environ | {"TERM":"xterm-256color","COLUMNS":str(columns),"LINES":str(rows)}
@@ -30,8 +30,16 @@ def start_pty(columns=100, reduced=False, rows=30, commands=b"/exit\n", wait_aft
     env.pop("NO_COLOR",None)
     if reduced:
         env["OWNER_CHEF_NO_MOTION"]="1"
+    if no_color:
+        env["NO_COLOR"]="1"
     state = tempfile.TemporaryDirectory(prefix="ownerchef-pty-")
-    child = subprocess.Popen([sys.executable,"-B","-m","ownerchef","--state",str(Path(state.name) / "state"),"shell"],
+    state_path = Path(state.name) / "state"
+    if language is not None:
+        from ownerchef import setup_wizard as setup
+        setup.save_settings(state_path, {"schema":setup.SCHEMA,"language":language,
+            "models":{role:{"backend":"disabled"} for role in setup.ROLES},"workspace":None,
+            "project_policy":"plan-only","network_enabled":False,"automatic_api_fallback":False})
+    child = subprocess.Popen([sys.executable,"-B","-m","ownerchef","--state",str(state_path),"shell"],
         cwd=ROOT, stdin=slave, stdout=slave, stderr=slave, env=env)
     os.close(slave)
     raw = b""
@@ -110,11 +118,16 @@ class LogoTests(unittest.TestCase):
         self.assertIn(b"BLUE SILENCE", startup)
         self.assertIn("자연어".encode(), startup)
         self.assertIn(b"/demo",startup)
-        self.assertIn("●──┐".encode(), startup)
-        self.assertIn("병렬 작업 → 독립 검수".encode(), startup)
-        self.assertNotIn(b"\x1b[48;2;", startup)
+        self.assertIn("세션".encode(), startup)
+        self.assertIn("시작하기".encode(), startup)
+        self.assertIn("스킬".encode(), startup)
+        self.assertIn(b"hwpx-edit", startup)
+        self.assertIn("미지정".encode(), startup)
+        self.assertNotIn("병렬 작업 → 독립 검수".encode(), startup)
+        self.assertIn(b";48;2;", startup)
         self.assertNotIn(b"\x1b]1337;", startup)
-        self.assertLessEqual(len([line for line in startup.splitlines() if line.strip()]), 7)
+        self.assertEqual(startup.count(b"\r\n"), 29)
+        self.assertTrue(startup.startswith(b"\x1b[2J\x1b[H"), startup[:80])
         self.assertIn(b"VERIFIED", output)
 
     def test_plain_banner_does_not_require_a_wide_terminal(self):

@@ -31,6 +31,44 @@ class SetupWizardTests(unittest.TestCase):
         return setup.run_wizard(state or self.state,ask=lambda _:next(values,None),
              say=self.messages.append,legacy=self.legacy,which=lambda _:None)
 
+    def test_gate_disabled_project_cannot_use_console_fallback(self):
+        from unittest.mock import Mock
+        from ownerchef import console
+        self.wizard(['','','0','0','0','0','','1','YES'])
+        repo=self.root/'repo'
+        repo.mkdir()
+        (repo/'calc.py').write_text('def total_price(): return 5\n')
+        subprocess.run(['git','init','-q',str(repo)],check=True)
+        subprocess.run(['git','-C',str(repo),'add','.'],check=True)
+        board=Mock()
+        board.read_command.side_effect=[f'/project "{repo}"','/exit']
+        board._read_prompt.return_value='total_price'
+        with patch('ownerchef.agent_runtime.infer_local',return_value='{"clarify":"fallback"}') as infer:
+            console._main(self.state,board)
+        infer.assert_not_called()
+        self.assertTrue(any('모델' in str(line) for line in board.line.call_args_list))
+
+    def test_gate_disabled_document_cannot_use_legacy_config(self):
+        from types import SimpleNamespace
+        from zipfile import ZipFile
+        from ownerchef import real_document,document_advisor
+        self.wizard(['','','0','0','0','0','','1','YES'])
+        source=self.root/'demo.hwpx'
+        with ZipFile(source,'w') as package:
+            package.writestr('mimetype','application/hwp+zip')
+            package.writestr('Contents/section0.xml',
+                '<root xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph"><hp:p><hp:run>'
+                '<hp:t>Old</hp:t></hp:run></hp:p></root>')
+        legacy=self.root/'legacy.json'
+        legacy.write_text(json.dumps(self.legacy))
+        args=SimpleNamespace(source=source,output_dir=self.root,state=self.state,
+                             request='제목 변경',replace=None,approve=None,list=False)
+        with patch.object(document_advisor,'CONFIG',legacy), \
+                patch.object(document_advisor.subprocess,'run',return_value=subprocess.CompletedProcess([],1)) as run:
+            with self.assertRaises(ValueError):
+                real_document.run(args)
+            run.assert_not_called()
+
     def test_each_setting_has_its_own_page_in_interactive_mode(self):
         values=iter(['','','','','','','','1','NO'])
         result=setup.run_wizard(self.state,ask=lambda _:next(values,None),
@@ -157,6 +195,28 @@ class SetupWizardTests(unittest.TestCase):
         before=(self.state/'settings.json').read_bytes()
         self.assertEqual(self.wizard(['','','','','','','','2','NO'])['status'],'CANCELLED')
         self.assertEqual(before,(self.state/'settings.json').read_bytes())
+
+    def test_first_setup_does_not_overwrite_settings_created_during_confirmation(self):
+        other = self.wizard(["", "", "", "", "", "", "", "2", "YES"],
+                            state=self.root / "other")["settings"]
+        answers = iter(["", "", "", "", "", "", "", "", "1", "YES"])
+        def ask(_):
+            answer = next(answers)
+            if answer == "YES":
+                setup.save_settings(self.state, other)
+            return answer
+        with self.assertRaisesRegex(ValueError, "settings changed"):
+            setup.run_wizard(self.state, ask=ask, say=self.messages.append,
+                             legacy=self.legacy, which=lambda _: None, choose_language=True)
+        self.assertEqual(setup.load_settings(self.state), other)
+
+    def test_existing_pending_connections_survive_setup_without_language_page(self):
+        original = self.wizard(["", "", "", "", "", "", "", "1", "YES"])["settings"]
+        pending = {"code": {"backend": "local-endpoint", "port": 8000,
+                            "model": "candidate", "status": "pending-adapter"}}
+        setup.save_settings(self.state, original | {"pending_connections": pending})
+        self.wizard(["", "", "", "", "", "", "", "2", "YES"])
+        self.assertEqual(setup.load_settings(self.state).get("pending_connections"), pending)
 
     def test_route_uses_configured_local_model_no_legacy_fallback(self):
         self.wizard(['','','','','','','','1','YES'])

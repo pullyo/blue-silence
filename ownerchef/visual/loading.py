@@ -184,6 +184,20 @@ class LoadingMotion:
                 self._write("".join(pieces)+"\x1b8")
             self._last_rows = rows
             return
+        if (not self.document_mode and not self.agent_mode
+                and self._size.columns >= 76 and self._size.lines >= 21):
+            from .startup import work_rows
+            rows = tuple(work_rows(self._size.columns, self.cards, self.goal, self.stage,
+                                   self.verification, self.final, self.tick))
+            pieces = ["\x1b7"]
+            for i,line in enumerate(rows,1):
+                if i <= len(self._last_rows) and self._last_rows[i-1] == line:
+                    continue
+                pieces.append(f"\x1b[{i};1H\r\x1b[2K"+line+"\x1b[0m")
+            if len(pieces)>1:
+                self._write("".join(pieces)+"\x1b8")
+            self._last_rows=rows
+            return
         rows = tuple(self._rows())
         pieces = ["\x1b7"]
         for i, (line, tone, art) in enumerate(rows, 1):
@@ -296,9 +310,13 @@ class LoadingMotion:
                           "WAITING_APPROVAL": "승인 대기",
                           "READY_TO_VERIFY": "검수 대기", "BLOCKED": "중단",
                           "FAILED": "검수 실패"}.get(status, "작업 종료")
-            if status in {"VERIFIED", "VERIFIED_STRUCTURE"} and result.get("verification"):
-                self.verification = "검수 통과"
-                self.cards = {key: "검수 통과" for key in self.cards}
+            if status in {"VERIFIED", "VERIFIED_STRUCTURE"}:
+                if result.get("verification"):
+                    self.verification = "검수 통과"
+                    self.cards = {key: "검수 통과" for key in self.cards}
+                else:
+                    self.final = "검수 근거 없음"
+                    self.verification = "검수 근거 없음"
             elif self.verification == "검사 중":
                 self.verification = self.final
             try:

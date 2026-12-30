@@ -59,6 +59,8 @@ def main(*, default_state=".owner-chef-state"):
     full.add_argument("--video")
     full.add_argument("--fit",action="store_true",help="show all of the image with black margins")
     from . import real_document, document_execution, tool_registry, skill_registry, mcp_bridge, agent_runtime, project_cake
+    from . import model_connections
+    model_connections.configure(sub.add_parser("models", help="inspect, register and explicitly test model connections"))
     project_cake.configure(sub.add_parser("project", help="explore and propose changes to a selected Git project"))
     agent_runtime.configure(sub.add_parser("agent", help="select and execute explicitly approved bounded tool plans"))
     mcp_bridge.configure(sub.add_parser("mcp", help="discover and explicitly approve local MCP tools"))
@@ -68,6 +70,13 @@ def main(*, default_state=".owner-chef-state"):
     real_document.configure(sub.add_parser("document", help="preview or edit a real HWPX copy"))
     kimchi_runtime.configure(sub.add_parser("memory", help="review verified advisory memories"))
     args = parser.parse_args()
+    if args.command == "models":
+        try:
+            print(json.dumps(model_connections.cli(args), ensure_ascii=False, indent=2))
+            return 0
+        except (ValueError, OSError) as exc:
+            print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+            return 2
     if args.command == "workbench":
         from . import workbench
         argv = ["--state", args.state]
@@ -101,7 +110,7 @@ def main(*, default_state=".owner-chef-state"):
                 return console.main(args.state,project=project)
             result=project_cake.cli(args)
             print(json.dumps(result,ensure_ascii=False,indent=2))
-            return 2 if result.get("status") in {"BLOCKED","TESTS_FAILED"} else 0
+            return 2 if result.get("status") in {"BLOCKED","TESTS_FAILED","TESTS_UNVERIFIED"} else 0
         except (ValueError,OSError) as exc:
             print(json.dumps({"error":str(exc)},ensure_ascii=False),file=sys.stderr)
             return 2

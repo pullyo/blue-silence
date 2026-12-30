@@ -211,7 +211,8 @@ def run(args):
         if args.replace or args.approve or args.list:
             raise ValueError("--request는 다른 수정 옵션과 함께 쓸 수 없습니다.")
         from .document_advisor import propose
-        return propose(source, request, output_dir)
+        from .setup_wizard import local_config_for
+        return propose(source, request, output_dir, config=local_config_for(args.state, "document"))
     if args.list:
         if args.replace or args.approve:
             raise ValueError("--list는 수정 옵션과 함께 쓸 수 없습니다.")

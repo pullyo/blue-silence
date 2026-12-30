@@ -149,7 +149,29 @@ printf 'NO\n' | ./blusil --state "$work/state" project parallel-plan "$work/repo
 
 Expected: `CANCELLED`, with the local transfer preview on stderr and the file unchanged. The synthetic preview requires no real Codex invocation. No commit or push is needed. A plain `NO` (or anything other than exact uppercase `YES`) cancels before transport.
 
-For actual usage, replace the disposable worktree with an expressly selected project and inspect the local transfer preview. Only type **YES** if the displayed goal and selected source contents are safe to send to OpenAI. A request can select one or two tracked UTF-8 files up to 4 KiB each, one exact replacement per file. Two files are sequential by default; `--independent` declares they can be proposed independently. Detected imports can prevent independent scheduling. The reviewer checks exact proposed replacements and candidate hash. A successfully reviewed proposal then requires separate `project edit-run JOB_ID --approval TOKEN` approval; a verified copy requires a different approval for `project test-run JOB_ID --approval TEST_TOKEN --trust-project-code`. The original worktree is preserved. Only test code you trust.
+### Select exactly one function in each file
+
+Use `--file-function PATH=NAME[@LINE]` to name a function or qualified `Class.method` in each selected Python file. This also works on larger eligible Python files: each worker receives at most 4 KiB of source from the named function, not the full file. Use `@LINE` (inside the named function) when the definition is too long to fit. Provide exactly one `--file-function` for every `--file`; missing, duplicate, unknown and ambiguous bindings are rejected before transfer consent. Do not combine it with the single-file `--function` option.
+
+Try an independent two-file synthetic preview without transmitting anything:
+
+```sh
+pair="$(mktemp -d)"
+mkdir -p "$pair/repo" "$pair/out"
+printf 'def total(a, b):\n    return a + b\n' > "$pair/repo/calc.py"
+printf 'def label_text():\n    return "old"\n' > "$pair/repo/label.py"
+git -C "$pair/repo" init -q
+git -C "$pair/repo" add calc.py label.py
+
+printf 'NO\n' | ./blusil --state "$pair/state" project parallel-plan "$pair/repo" \
+  --output-dir "$pair/out" --file calc.py --file label.py \
+  --file-function calc.py=total --file-function label.py=label_text \
+  --request 'Multiply in total and return new in label_text' --independent
+```
+
+Expected: two separately scoped source previews, `CANCELLED`, unchanged files, no output copy, and no model invocation. A request accepts at most two distinct tracked files, one exact replacement per file, and up to 4 KiB of source per worker (the full eligible small file or selected function window). Two files are sequential by default; use `--independent` only when their requested edits can be proposed independently. A detected import dependency, including through indexed intermediary files, rejects the pair with `CODEX_DEPENDENCY_DEFERRED`; split it into one-file requests. The absence of a static edge does not prove runtime independence.
+
+For actual usage, replace the disposable worktree with an expressly selected project and inspect the local transfer preview. Only type **YES** if the displayed goal and selected source contents are safe to send to OpenAI. The separate reviewer checks exact proposed replacements, scope and candidate hash. A successfully reviewed proposal then requires separate `project edit-run JOB_ID --approval TOKEN` approval; a verified copy requires a different approval for `project test-run JOB_ID --approval TEST_TOKEN --trust-project-code`. The original worktree is preserved. Only test code you trust.
 
 The Codex subprocess uses an empty temporary directory, a fixed text-only model, a read-only request, ephemeral threads, disabled shell tools, plugins, hooks, subagents, external MCP and web search. Its event stream rejects tool calls. It uses the CLI's own existing home for authentication, not a verified OS read sandbox. General shell or provider plugin execution is not authorized by this adapter.
 

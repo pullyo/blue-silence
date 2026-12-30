@@ -1,0 +1,62 @@
+{
+  "method": "Real running CLI captured from a PTY, rasterized ANSI terminal cells (not native desktop screenshot or UI mockup).",
+  "commands": [
+    "./blusil --state TEMP/state setup (Esc cancels)",
+    "./blusil --state TEMP/state shell",
+    "./blusil --state TEMP/state shell; /demo; /exit",
+    "./blusil --state TEMP/state workbench"
+  ],
+  "demo": {
+    "status": "VERIFIED",
+    "verification_exit_code": 0,
+    "attempts": 3,
+    "snapshot_sha256": "5aeedcdf6553c3986ddec39d666d1f21e112d210d8fce450db7599bab8696d39",
+    "synthetic_only": true
+  },
+  "artifacts": [
+    {
+      "file": "setup-language.png",
+      "pixels": [
+        1088,
+        688
+      ],
+      "pty_cols": 84,
+      "pty_rows": 22,
+      "raw_sha256": "c46c942543a0083004f3786812a70730109b268f1fd149bf3899e896e503049e",
+      "png_sha256": "fb184db5b6ab6ace07619a858c17bbc3db1e23f487edb0912c80c56c0fa6e2cd"
+    },
+    {
+      "file": "cli-overview.png",
+      "pixels": [
+        1088,
+        580
+      ],
+      "pty_cols": 84,
+      "pty_rows": 18,
+      "raw_sha256": "84e03316b1b66d963dab9fb95cd4f2a037621c734c981a7bacfa641a5ebb7f63",
+      "png_sha256": "27743a6a6a7cfbf7c7dd82c7bde35b617a7bde7d8bf80d8b0d62ca03f6ce15a2"
+    },
+    {
+      "file": "cli-demo.png",
+      "pixels": [
+        1088,
+        1012
+      ],
+      "pty_cols": 84,
+      "pty_rows": 34,
+      "raw_sha256": "a0d2bdc0a1e20fda81399810f725876b0a62319571b13440b86014023007e6f3",
+      "png_sha256": "38e2eddeb5a8ac10f9e98637bd1c439303c97313e0251d26133742dbffb3f277"
+    },
+    {
+      "file": "cli-workbench.png",
+      "pixels": [
+        1088,
+        580
+      ],
+      "pty_cols": 84,
+      "pty_rows": 18,
+      "raw_sha256": "551a4e6b714c293b37d101eaa9433d3ff592562a35556ebe4edace6d24916974",
+      "png_sha256": "d63f2d9d4f3ad659cd27ecee044f993fac444acc1ac168666795b82aa52b52c2"
+    }
+  ]
+}

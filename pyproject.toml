@@ -5,12 +5,24 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "blue-silence"
 version = "0.1.0"
-description = "A local synthetic task harness with independent verification"
-readme = "README.md"
+description = "Local agent control harness with scoped approvals and independent execution evidence"
+readme = "README.pypi.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 dependencies = []
+keywords = ["agent-harness", "verification", "automation", "cli", "codex", "git"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS :: MacOS X",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Testing",
+]
 
 [project.scripts]
 blusil = "ownerchef.installed_cli:main"
@@ -26,6 +38,8 @@ examples = ["settings-demo.json", "selective-repair-demo.json", "cake-demo.json"
 
 [project.urls]
 Repository = "https://github.com/pullyo/blue-silence"
+Documentation = "https://github.com/pullyo/blue-silence/blob/main/docs/install.md"
+Issues = "https://github.com/pullyo/blue-silence/issues"
 
 [tool.ruff]
 target-version = "py311"

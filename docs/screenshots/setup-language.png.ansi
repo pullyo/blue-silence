@@ -1,0 +1,19 @@
+[?1049h
+[2J[H
+
+  [94m◆  BLUE SILENCE  /  SETUP[0m
+  [2m↑↓ move  ·  Enter select  ·  Esc cancel[0m
+
+  [2m────────────────────────────────────────────────────────────────────────────────[0m
+
+  [1;37mSelect your language[0m
+
+  [2mChoose the language used during setup.[0m
+
+  ❯ [96mEnglish  · default[0m
+    한국어 (Korean)
+    日本語 (Japanese)
+    繁體中文 (Taiwan)
+    Español (Spanish)
+    Français (French)
+    Português (Brazil)

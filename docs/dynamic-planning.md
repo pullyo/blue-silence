@@ -1,11 +1,13 @@
 # Dynamic Task Planning — 동적 작업 분해 설계 초안
 
+> 현재 공개 명칭은 [구성요소 명칭표](component-names.md)를 따릅니다. 아래 기록의 날짜, 당시 구현 범위 및 내부 코드·스키마 이름은 유지합니다.
+
 상태: 2026-12-25 KST · 기존 합성 계획에 더해 실제 프로젝트의 읽기 전용 제안 파일럿 연결.
 일반 자동 실행·동적 병렬 스케줄러·OS 격리 미구현. 아래 원래 설계는 목표로 유지한다.
 
 ## 실제 프로젝트 계획 파일럿
 
-`./blusil project plan /path/to/repo --request "total_price 수정"`은 Harvest가
+`./blusil project plan /path/to/repo --request "total_price 수정"`은 Context Retrieval가
 찾은 관련 Git 추적 UTF-8 파일의 원문 발췌를 기존 로컬 모델에 8,000바이트 이하로
 제공한다. 모델은 최대 네 개의 파일별 작업 목표만 제안한다. 임의 명령, 새 파일,
 테스트 경로 쓰기, 후보 밖 파일을 거부한다. 명시된 추적 파일 경로가 있으면 해당 범위로만 제안을 제한한다. 정적 import 연결과 정확한 테스트 파일명으로 선행 카드와 관련
@@ -52,7 +54,7 @@ Git worktree는 작업 복사본 분리일 뿐 OS 샌드박스가 아니다.
 사용자 목표 + 명시적으로 선택한 로컬 읽기 범위
                  |
                  v
-Cake 읽기 전용 지도 -----> UNKNOWN / 미확인 / 범위 밖
+Context Retrieval 읽기 전용 지도 -----> UNKNOWN / 미확인 / 범위 밖
                  |
                  v
 동적 카드 계획 (제안) ----> 독립 계약 검사
@@ -237,10 +239,10 @@ EvidenceReference 레코드는 설명상 생략):
 이번 문서의 완료는 설계 초안 작성이며 새 런타임 구현이나 실제 프로젝트 지원 완료가 아니다.
 
 
-## 도마: 읽기 전용 첫 단계 구현 (후속 합성 단계)
+## Task Planner: 읽기 전용 첫 단계 구현 (후속 합성 단계)
 
 `ownerchef/planning.py: build_plan_preview`는 호출자가 작성한 제한된 합성 카드
-제안을 기존 Cake 고정 트리 및 검증한 그래프와 대조한다. 출력은 PREVIEW_ONLY이며
+제안을 기존 Context Retrieval 고정 트리 및 검증한 그래프와 대조한다. 출력은 PREVIEW_ONLY이며
 경로 범위, 선행 카드, 고정 검수 조건, 중복/순환, 바이트·호출·시간 제한을 검증한다.
 충돌 또는 미확인 부분은 DEFERRED로 표시한다. 자동으로 새로운 작업을 만들거나
 실행 순서를 배정하지 않는다. `approval_gate.review_plan_preview`는 동일한 입력을

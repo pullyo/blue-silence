@@ -1,0 +1,62 @@
+{
+  "type": "actual_pty_terminal_capture",
+  "fixture": "synthetic, seeded discount sign bug",
+  "model": "gpt-6.2-sol",
+  "first": {
+    "review": "PASS",
+    "status": "TESTS_FAILED",
+    "passed": 3,
+    "total": 4,
+    "actual": 3800,
+    "expected": 3200
+  },
+  "repair": {
+    "review": "PASS",
+    "status": "TESTS_PASSED",
+    "passed": 4,
+    "total": 4
+  },
+  "original_sha256": "2839587e5d59876b83163acf5a5601bd2823688934c04505bd72b0920c9a2a60",
+  "unchanged_test_suite": true,
+  "distinct_worker_reviewer_sessions": 4,
+  "independent_tests_passed": 4,
+  "recorded_terminal_seconds": 36.518728,
+  "recording_note": "Actual PTY text and timing. Native CLI JSON fields were allowlisted at execution time; raw receipts and record are retained privately. Full video preserves waits; short video explicitly shortens idle gaps.",
+  "commands": {
+    "first-plan": {
+      "start_utc": "2026-12-30T06:38:49Z",
+      "end_utc": "2026-12-30T06:39:01Z",
+      "exit": 0
+    },
+    "first-copy": {
+      "start_utc": "2026-12-30T06:39:02Z",
+      "end_utc": "2026-12-30T06:39:02Z",
+      "exit": 0
+    },
+    "first-test": {
+      "start_utc": "2026-12-30T06:39:03Z",
+      "end_utc": "2026-12-30T06:39:03Z",
+      "exit": 2
+    },
+    "repair-plan": {
+      "start_utc": "2026-12-30T06:39:05Z",
+      "end_utc": "2026-12-30T06:39:14Z",
+      "exit": 0
+    },
+    "repair-copy": {
+      "start_utc": "2026-12-30T06:39:16Z",
+      "end_utc": "2026-12-30T06:39:16Z",
+      "exit": 0
+    },
+    "repair-test": {
+      "start_utc": "2026-12-30T06:39:17Z",
+      "end_utc": "2026-12-30T06:39:17Z",
+      "exit": 0
+    },
+    "repair-status": {
+      "start_utc": "2026-12-30T06:39:18Z",
+      "end_utc": "2026-12-30T06:39:19Z",
+      "exit": 0
+    }
+  }
+}

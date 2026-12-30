@@ -5,13 +5,13 @@ import json
 import re
 import unicodedata
 
-from . import codex_sol as sol, project_cake as cake
+from . import codex_sol as sol, project_cake as cake, project_scope
 from .agent_runtime import parse_selection
 from .mcp_bridge import _decode
 from .native_scheduler import BACKEND, NativeScheduler, SchedulerError, Ticket, WorkerBatchError
 from .real_document import canonical, digest
 
-MAX_SOURCE = 4096
+MAX_SOURCE = project_scope.MAX_WINDOW
 LEGACY_PARALLEL = 'python-legacy-parallel'
 SEQUENTIAL = 'python-sequential'
 _SHA = re.compile(r'[0-9a-f]{64}')
@@ -52,15 +52,19 @@ def _scan(text):
         raise ValueError('CODEX_POTENTIAL_SECRET')
 
 
-def worker_packet(path, source, goal):
-    if len(source) > MAX_SOURCE:
-        raise ValueError('CODEX_SOURCE_LIMIT: select a file of at most 4096 UTF-8 bytes')
-    text = source.decode('utf-8')
+def worker_packet(path, source, goal, scope=None):
+    if scope is None and len(source) > MAX_SOURCE:
+        scope = project_scope.select(path, source, goal, required=True)
+    excerpt = project_scope.window(source, scope) if scope else source
+    text = excerpt.decode('utf-8')
     _scan(text)
-    return canonical({'path': path, 'source': text, 'goal': goal})
+    packet = {'path': path, 'source': text, 'goal': goal}
+    if scope:
+        packet['scope'] = scope
+    return canonical(packet)
 
 
-def prepare(project, files, paths, goal, independent):
+def prepare(project, files, paths, goal, independent, scopes=None):
     if (not 1 <= len(paths) <= 2 or len(set(paths)) != len(paths)
         or any(path not in files for path in paths)):
         raise ValueError('Codex Sol requires one or two distinct tracked files')
@@ -79,7 +83,7 @@ def prepare(project, files, paths, goal, independent):
                     seen.add(node)
                     waiting.extend(links[node])
     _scan(goal)
-    packets = {path: worker_packet(path, files[path], goal) for path in sorted(paths)}
+    packets = {path: worker_packet(path, files[path], goal, (scopes or {}).get(path)) for path in sorted(paths)}
     for packet in packets.values():
         _check_packet(packet)
     return packets, independent is True and len(paths) == 2
@@ -93,7 +97,7 @@ def _candidate(plan, changes):
 def _review_packet(plan, changes):
     candidate = _candidate(plan, changes)
     tag = digest(canonical(candidate))
-    diff = [{key: change[key] for key in ('path', 'before', 'after')} for change in changes]
+    diff = [{key: change[key] for key in ('path', 'before', 'after', 'scope') if key in change} for change in changes]
     packet = canonical({'goal': plan['request'], 'changes': diff, 'candidate_sha256': tag})
     return packet, tag
 
@@ -145,7 +149,7 @@ def _worker(send, path, packet, files):
                     reason = 'CODEX_SCOPE_DENIED'
                 else:
                     try:
-                        change = _change(files, args)
+                        change = _change(files, args, _decode(packet).get('scope'))
                     except (ValueError, RecursionError):
                         reason, retryable = 'CODEX_INVALID_REPLACEMENT', True
                     else:

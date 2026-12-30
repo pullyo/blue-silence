@@ -170,8 +170,8 @@ interactive project workflows, not an OS-level boundary or a global tool policy.
 ```
 
 Select a real local Git worktree and an existing output directory outside it
-once. Type a project goal as natural language, not a shell command. Harvest and
-Doma propose the files and cards, then display a scope review. Exact copy edits
+once. Type a project goal as natural language, not a shell command. Context Retrieval and
+Task Planner propose the files and cards, then display a scope review. Exact copy edits
 and the trusted fixed unittest run require separate YES confirmations. If the
 tests fail, the console displays the bounded failure output and previously
 edited files; select only the files to rework by number, or press Enter to stop.
@@ -209,7 +209,7 @@ an active selection without deleting the history. The source file is not changed
 The approved plan binds the skill name, raw content hash, task, keywords and
 revision. Inactive or changed registered skills block pending execution.
 
-Project Doma receives selected guidance inside the same 8,000-byte model budget.
+Project Task Planner receives selected guidance inside the same 8,000-byte model budget.
 The interactive `/project-plan` path carries the reviewed skill binding into the
 exact edit proposal; no skill may add a file or approve a tool. The CLI project
 edit-plan independently selects a currently active skill and displays its
@@ -254,5 +254,5 @@ that exact revision are summarized as advisory evidence in a later tool plan.
 No raw logs or free-form model claims are injected. A verified use is evidence
 of an outcome, **not** causal proof that the skill improved model performance.
 Project/test memory, automatic skill promotion and general learning are not
-implemented. This narrow lane does not alter the synthetic Kimchi Master
+implemented. This narrow lane does not alter the synthetic Verified Memory
 invariants or grant execution authority.

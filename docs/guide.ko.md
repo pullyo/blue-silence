@@ -1,12 +1,12 @@
 # blue-silence v0.1 · 합성 실행 데모
 
-주방장(고정 레시피) → 작업 카드 → 준비된 카드 배정(최대 2장 동시) →
-분리된 Git worktree의 모의 셰프 → 제어기 통합 → 독립 검수.
+Task Planner(고정 작업 정의) → 작업 카드 → 준비된 카드 배정(최대 2장 동시) →
+분리된 Git worktree의 모의 Execution Engine → Orchestrator 통합 → Independent Verifier.
 
 실제 프로젝트 지원이나 OS 샌드박스가 아닙니다. Python 3.11+와 로컬 Git만
 필요합니다. 외부 Python 패키지, 네트워크, 모델 API, Hermes/OMH가 필요 없습니다.
 합성 텍스트 파일만 지원하고 임의 셸 명령이나 작업자가 만든 파일은 실행하지 않습니다.
-주방장은 지정된 고정 레시피를 작업 카드로 바꿉니다. 자유문장으로 계획을
+이 합성 데모의 Task Planner는 지정된 고정 작업 정의를 작업 카드로 바꿉니다. 자유문장으로 계획을
 생성하지 않습니다. 직접 작성한 단일 카드나 {id, cards} 작업 명세도 받습니다.
 
 ## 요구사항과 이름
@@ -28,7 +28,7 @@ cd blue-silence
 ./blusil
 ```
 
-첫 입력에서 Enter나 `/demo`를 누르면 합성 데모를 실행합니다.
+설정 후 콘솔에서 `/demo`를 명시적으로 입력하면 합성 데모를 실행합니다. 빈 Enter는 작업을 시작하지 않습니다.
 기존 설치는 프로젝트 폴더에서 `./blusil`을 실행하면 됩니다.
 기존 `python3 -B -m ownerchef` 명령도 계속 사용할 수 있습니다.
 
@@ -72,7 +72,7 @@ status를 기준으로 읽으세요. 종료 코드 2는 잘못된 입력 또는 
 
 - ownerchef/chef.py, contracts.py: 작업 분해, 카드 검증
 - ownerchef/controller.py, store.py: 배정/상태/재개와 SQLite 기록
-- ownerchef/worker.py, workspace.py: 모의 셰프/문맥 조립과 합성 Git 작업 영역
+- ownerchef/worker.py, workspace.py: 모의 실행 엔진/문맥 조립과 합성 Git 작업 영역
 - ownerchef/verifier.py, __main__.py: 검수와 CLI
 - examples/settings-demo.json, tests/test_cli.py, docs/implementation-plan.md
 
@@ -174,6 +174,47 @@ iTerm2에서도 텍스트 시작 화면을 쓰려면
 정리합니다. 진행 중·검수 대기·실패한 작업, 검증에 쓰는 고정 결과와 SQLite 기록은
 그대로 둡니다. 손상되었거나 예상과 다른 시도 폴더도 자동 삭제하지 않습니다.
 
+## Codex Sol 파일별 함수 선택
+
+기존 합성 워크플로와는 별도로 실제 Codex Sol의 범위 제한 수정 제안 기능을
+사용할 수 있습니다. 큰 Python 파일을 포함해 한 요청으로 서로 다른 추적 파일
+최대 2개를 선택할 때 `--file-function PATH=NAME[@LINE]`을 각 `--file`마다
+한 번씩 지정하세요. 이름은 함수 또는 `Class.method`이고, 함수 전체가 너무 크면
+함수 내부 행 번호를 `@LINE`으로 지정합니다. 워커별로 지정된 함수 안의 최대 4KiB
+소스 구간만 전송 대상으로 삼으며, 파일당 정확한 텍스트 교체 1건만 허용합니다.
+`--function`과 혼용할 수 없고, 누락·중복·미선택 경로·모호한 함수는 전송 승인 전에
+거부합니다.
+
+다음 합성 예제는 전송 미리보기만 확인한 뒤 취소합니다. 실제 모델을 호출하지 않습니다.
+
+```sh
+pair="$(mktemp -d)"
+mkdir -p "$pair/repo" "$pair/out"
+printf 'def total(a, b):\n    return a + b\n' > "$pair/repo/calc.py"
+printf 'def label_text():\n    return "old"\n' > "$pair/repo/label.py"
+git -C "$pair/repo" init -q
+git -C "$pair/repo" add calc.py label.py
+
+printf 'NO\n' | ./blusil --state "$pair/state" project parallel-plan "$pair/repo" \
+  --output-dir "$pair/out" --file calc.py --file label.py \
+  --file-function calc.py=total --file-function label.py=label_text \
+  --request 'Multiply in total and return new in label_text' --independent
+```
+
+각 함수 2개의 전송 미리보기와 `CANCELLED`가 표시되고 원본과 출력 디렉터리는
+변경되지 않습니다. 기본은 순차 제안이며, 두 수정이 독립적이라고 확인했을 때만
+`--independent`를 지정합니다. 정적 import 경로로 연결된 파일은 중간 파일을 통한
+의존성까지 확인하여 `CODEX_DEPENDENCY_DEFERRED`로 거부하므로 파일 하나씩 요청해야
+합니다. 정적 연결이 없다는 사실만으로 실행 시점의 독립성이 보장되지는 않습니다.
+
+실제 사용 시 미리 표시된 소스 구간과 목표를 확인해 OpenAI에 전송해도 되는 경우에만
+`YES`를 입력하세요. 별도 검수 세션은 정확한 수정안과 범위·해시를 검토합니다.
+통과하더라도 `project edit-run JOB_ID --approval TOKEN`으로 따로 승인해 사본을 만들고,
+신뢰하는 테스트 코드에 한해 별도 토큰과 `project test-run JOB_ID --approval TEST_TOKEN
+--trust-project-code`로 실행해야 합니다. 원본 작업 트리는 보존하며 실제 OS 수준의
+샌드박스를 제공하지 않습니다. 자세한 연결 조건과 사용법은
+[확장 기능 빠른 시작](extensions-quickstart.md#4-adopt-an-already-installed-official-cli)을 참고하세요.
+
 ## 다른 하네스로 작업 인계
 
 ```bash
@@ -228,7 +269,8 @@ state="$(mktemp -d)/state"
 `worker_runs: 0`을 반환한다. 계약·스냅샷·영수증이 현재 로컬 상태와 일치하지
 않거나 JSON이 변조되면 거부한다. 보고서는 최대 16KB이며 중복 키도 거부한다.
 이 명령은 상태를 쓰거나 작업을 실행하지 않는다. 다른 기기로 증거를 옮기는
-기능이나 Hermes/OMH/Codex의 실제 연동은 아직 제공하지 않는다.
+기능이나 Hermes/OMH/Codex와의 자동 체크포인트 인계 호환은 아직 제공하지 않는다.
+별도 범위 제한 Codex Sol 수정 제안 기능은 위의 [파일별 함수 선택](#codex-sol-파일별-함수-선택)을 참고한다.
 로컬 증거와 비교하는 합성 프로토타입이며 서명 검증이나 실행 권한 발급은 아니다.
 
 ### 관찰에 묶인 작업과 정확 호출 승인 (합성 데모)

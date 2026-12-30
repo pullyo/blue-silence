@@ -30,6 +30,190 @@ class ProjectWorkTests(unittest.TestCase):
                {'tool':'project.replace','arguments':{'path':'label.py','before':'"old"','after':'"new"'}}]
         return create(self.db,self.repo,self.out,['calc.py','label.py'],'fix calculation and label',infer=lambda _:json.dumps({'calls':calls}))
 
+    def checked_job(self, body):
+        from ownerchef import project_work as work
+        (self.repo/'tests/test_calc.py').write_text(
+            'import unittest\nclass T(unittest.TestCase):\n    def test_calc(self):\n        '+body+'\n')
+        p=self.plan()
+        copy=work.run(self.db,p['id'],p['approval'])
+        return work.test_run(self.db,p['id'],copy['test_approval'],trusted=True)
+
+    def test_gate_skipped_or_empty_is_unverified_and_cannot_trigger_repair(self):
+        from ownerchef import project_work as work
+        for body in ['self.skipTest("no fixture")', 'pass\n    test_calc = None',
+                     'with self.subTest(n=1): self.skipTest("no fixture")']:
+            with self.subTest(body=body):
+                job=self.checked_job(body)
+                self.assertEqual(job['status'],'TESTS_UNVERIFIED')
+                self.assertEqual(work.status(self.db,job['id'])['status'],'TESTS_UNVERIFIED')
+                with self.assertRaises(ValueError):
+                    work.repair_options(self.db,job['id'])
+
+    def test_gate_standard_output_cannot_override_real_result(self):
+        job=self.checked_job('self.assertEqual(2+2,4); print("Ran 0 tests in last batch")')
+        self.assertEqual(job['status'],'TESTS_PASSED')
+        self.assertEqual(job['test_receipt']['reported_tests'],1)
+        self.assertIn('Ran 0 tests in last batch',job['test_receipt']['output_tail'])
+
+    def test_gate_mixed_skips_count_actual_successes(self):
+        job=self.checked_job('self.skipTest("no fixture")\n    def test_ok(self): self.assertTrue(True)')
+        self.assertEqual(job['status'],'TESTS_PASSED')
+        proof=job['test_receipt']
+        self.assertEqual((proof.get('passed'),proof.get('skipped')),(1,1))
+
+    def test_gate_early_exit_without_runner_result_is_blocked(self):
+        job=self.checked_job('import os; print("Ran 1 test in 0.1s",flush=True); os._exit(0)')
+        self.assertEqual(job['status'],'BLOCKED')
+
+    def test_gate_damaged_receipt_revokes_success(self):
+        from ownerchef import project_work as work
+        for replacement in (None, 'broken', '{}', 'changed log'):
+            with self.subTest(replacement=replacement):
+                job=self.checked_job('self.assertTrue(True)')
+                self.assertEqual(job['status'],'TESTS_PASSED')
+                if replacement=='changed log':
+                    replacement=json.dumps(job['test_receipt'] | {'output_tail':'changed'})
+                with self.db:
+                    self.db.execute('UPDATE project_jobs SET test_receipt=? WHERE id=?',(replacement,job['id']))
+                state=work.status(self.db,job['id'])
+                self.assertEqual(state['status'],'BLOCKED')
+                self.assertIsNone(state['test_receipt'])
+
+    def test_gate_changed_failure_log_cannot_be_used_for_repair(self):
+        from ownerchef import project_work as work
+        job=self.checked_job('self.fail("initial")')
+        self.assertEqual(job['status'],'TESTS_FAILED')
+        with self.db:
+            self.db.execute('UPDATE project_jobs SET test_receipt=? WHERE id=?',
+                            (json.dumps(job['test_receipt'] | {'output_tail':'unrelated'}),job['id']))
+        with self.assertRaises(ValueError):
+            work.repair_options(self.db,job['id'])
+
+    def test_gate_ctrl_c_stops_test_group_and_records_interruption(self):
+        self._interrupt_test_group(inherited_ignored=False)
+
+    def test_gate_explicit_interrupt_works_even_if_launcher_ignores_sigint(self):
+        self._interrupt_test_group(inherited_ignored=True)
+
+    def _interrupt_test_group(self, *, inherited_ignored):
+        import os
+        import signal
+        import sys
+        import time
+        from ownerchef import project_work as work
+        marker=self.root/'started'
+        child_ready=self.root/'child-ready'
+        release=self.root/'release'
+        late=self.root/'late'
+        # The descendant must be live before interrupt; neither process exits
+        # normally until the parent releases this fixture (or its safety timeout).
+        child=(f"import os,time,pathlib\nready=pathlib.Path({str(child_ready)!r})\n"
+               f"release=pathlib.Path({str(release)!r})\nlate=pathlib.Path({str(late)!r})\n"
+               "tmp=ready.with_suffix('.tmp'); tmp.write_text(str(os.getpid())); tmp.replace(ready)\n"
+               "deadline=time.monotonic()+20\n"
+               "while not release.exists() and time.monotonic()<deadline: time.sleep(.01)\n"
+               "if release.exists(): late.touch()\n")
+        (self.repo/'tests/test_calc.py').write_text(
+            'import unittest,subprocess,sys,pathlib,time,os\nclass T(unittest.TestCase):\n'
+            '    def test_wait(self):\n'
+            f'        child=subprocess.Popen([sys.executable,"-c",{child!r}])\n'
+            f'        ready=pathlib.Path({str(child_ready)!r})\n'
+            '        deadline=time.monotonic()+12\n'
+            '        while not ready.exists() and time.monotonic()<deadline: time.sleep(.01)\n'
+            '        self.assertTrue(ready.exists())\n'
+            f'        marker=pathlib.Path({str(marker)!r})\n'
+            "        tmp=marker.with_suffix('.tmp'); tmp.write_text(str(os.getpid())); tmp.replace(marker)\n"
+            f'        release=pathlib.Path({str(release)!r})\n'
+            '        deadline=time.monotonic()+15\n'
+            '        while not release.exists() and time.monotonic()<deadline: time.sleep(.01)\n'
+            '        self.assertTrue(release.exists())\n'
+            '        self.assertEqual(child.wait(timeout=3),0)\n')
+        state=state_root(self.root/'interrupt')
+        with locked(state),connect(state) as db:
+            changes={'calls':[{'tool':'project.replace','arguments':{
+                'path':'calc.py','before':'return a+b','after':'return a*b'}}]}
+            p=work.create(db,self.repo,self.out,['calc.py'],'fix',infer=lambda _:json.dumps(changes))
+            copy=work.run(db,p['id'],p['approval'])
+        # exec preserves SIG_IGN (e.g. a non-interactive shell's background job).
+        # Explicit SIG_DFL gives the foreground control case regardless of the test launcher.
+        disposition='SIG_IGN' if inherited_ignored else 'SIG_DFL'
+        launch=(f'import os,signal,sys; signal.signal(signal.SIGINT,signal.{disposition}); '
+                'os.execv(sys.executable,[sys.executable,*sys.argv[1:]])')
+        cmd=[sys.executable,'-B','-c',launch,'-B',str(Path(__file__).resolve().parents[1]/'blusil'),
+             '--state',str(state),'project','test-run',p['id'],'--approval',copy['test_approval'],
+             '--trust-project-code']
+        with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.PIPE) as proc:
+            try:
+                deadline=time.monotonic()+8
+                while not marker.exists() and proc.poll() is None and time.monotonic()<deadline:
+                    time.sleep(.01)
+                self.assertTrue(marker.exists(),'test runner never reached the ready gate')
+                self.assertTrue(child_ready.exists(),'descendant never reached the ready gate')
+                self.assertFalse(release.exists())
+                self.assertIsNone(proc.poll())
+                runner_pid=int(marker.read_text()); child_pid=int(child_ready.read_text())
+                self.assertEqual(os.getpgid(child_pid),runner_pid)
+                self.assertNotEqual(os.getpgid(proc.pid),runner_pid)
+                os.kill(proc.pid,signal.SIGINT)
+                try:
+                    out,err=proc.communicate(timeout=4)
+                except subprocess.TimeoutExpired:
+                    # Release only after observing failed delivery/handling; this
+                    # terminates a broken fixture without leaving its child behind.
+                    release.touch()
+                    out,err=proc.communicate(timeout=6)
+                self.assertEqual(proc.returncode,130,(out,err))
+                self.assertNotIn(b'TESTS_PASSED',out)
+            finally:
+                release.touch()
+        # A surviving child would observe the release and write late. Poll the
+        # actual child PID as well; a zombie, if not yet reaped by init, is dead.
+        deadline=time.monotonic()+2
+        while True:
+            live=subprocess.run(['ps','-p',str(child_pid),'-o','stat='],capture_output=True,text=True).stdout.strip()
+            if not live or live.startswith('Z') or time.monotonic()>=deadline:
+                break
+            time.sleep(.02)
+        self.assertTrue(not live or live.startswith('Z'),f'test descendant still alive: {live}')
+        self.assertFalse(late.exists())
+        with locked(state),connect(state) as db:
+            job=work.status(db,p['id'])
+            self.assertEqual((job['status'],job['reason']),('BLOCKED','TEST_INTERRUPTED'))
+            self.assertIsNone(job['test_receipt'])
+            self.assertIsNone(db.execute('SELECT 1 FROM project_test_evidence WHERE job=?',(p['id'],)).fetchone())
+            with self.assertRaises(ValueError):
+                work.test_run(db,p['id'],copy['test_approval'],trusted=True)
+
+    def test_cli_interrupt_handler_is_restored_and_custom_handler_unchanged(self):
+        import signal
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from ownerchef import project_work as work
+        state=state_root(self.root/'signal-scope')
+        args=SimpleNamespace(project_action='test-run',state=state,id='fixture',approval='unused',trust_project_code=True)
+        initial=signal.getsignal(signal.SIGINT)
+        def custom(*_):
+            pass
+        try:
+            for previous,expected in ((signal.SIG_IGN,signal.default_int_handler),(custom,custom)):
+                with self.subTest(previous=previous):
+                    signal.signal(signal.SIGINT,previous)
+                    def interrupt(*_,**__):
+                        self.assertIs(signal.getsignal(signal.SIGINT),expected)
+                        raise KeyboardInterrupt
+                    with patch.object(work,'test_run',side_effect=interrupt),self.assertRaises(KeyboardInterrupt):
+                        work.cli(args)
+                    self.assertIs(signal.getsignal(signal.SIGINT),previous)
+            signal.signal(signal.SIGINT,signal.SIG_IGN)
+            args.project_action='edit-status'
+            def status(*_):
+                self.assertIs(signal.getsignal(signal.SIGINT),signal.SIG_IGN)
+                return {'status':'FIXTURE'}
+            with patch.object(work,'status',side_effect=status):
+                self.assertEqual(work.cli(args),{'status':'FIXTURE'})
+        finally:
+            signal.signal(signal.SIGINT,initial)
+
     def test_exact_approval_two_file_copy_and_test(self):
         from ownerchef.project_work import run,status,test_run
         p=self.plan()

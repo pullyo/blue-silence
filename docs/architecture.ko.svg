@@ -7,11 +7,11 @@ text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Ne
 </style>
 <rect class="canvas" width="780" height="570"/>
 <rect class="node" x="20" y="14" width="740" height="64" rx="2"/><text class="name" x="390.0" y="38">01  사용자 인터페이스</text><text class="detail" x="390.0" y="59">CLI · 자연어 · Steering · 승인 / 진행 표시</text>
-<rect class="node" x="20" y="90" width="740" height="64" rx="2"/><text class="name" x="390.0" y="114">02  중앙 제어 계층</text><text class="detail" x="390.0" y="135">Controller · 상태 · 승인 · 예산 · 배정 · 중단 / 재개</text>
-<rect class="node" x="20" y="166" width="740" height="64" rx="2"/><text class="name" x="390.0" y="190">03  Harvest · 탐색</text><text class="detail" x="390.0" y="211">지도 · 정적 관계 · 원문 발췌</text>
-<rect class="node" x="20" y="242" width="740" height="64" rx="2"/><text class="name" x="390.0" y="266">04  Doma · 계획</text><text class="detail" x="390.0" y="287">작업 카드 · 허용 범위 · 의존 관계</text>
-<rect class="node" x="20" y="318" width="740" height="64" rx="2"/><text class="name" x="390.0" y="342">05  실행 계층</text><text class="detail" x="390.0" y="363">Worker · 모델 Adapter · 등록 도구 · Skills · MCP · 영수증</text>
-<rect class="node" x="20" y="394" width="740" height="64" rx="2"/><text class="name" x="390.0" y="418">06  독립 검증 계층</text><text class="detail" x="390.0" y="439">Verifier · 범위 · 스냅샷 · 구조 · 승인된 테스트 증거</text>
+<rect class="node" x="20" y="90" width="740" height="64" rx="2"/><text class="name" x="390.0" y="114">02  Orchestrator · 실행 통제</text><text class="detail" x="390.0" y="135">Controller · 상태 · 승인 · 예산 · 배정 · 중단 / 재개</text>
+<rect class="node" x="20" y="166" width="740" height="64" rx="2"/><text class="name" x="390.0" y="190">03  Context Retrieval · 문맥 탐색</text><text class="detail" x="390.0" y="211">지도 · 정적 관계 · 원문 발췌</text>
+<rect class="node" x="20" y="242" width="740" height="64" rx="2"/><text class="name" x="390.0" y="266">04  Task Planner · 작업 계획</text><text class="detail" x="390.0" y="287">작업 카드 · 허용 범위 · 의존 관계</text>
+<rect class="node" x="20" y="318" width="740" height="64" rx="2"/><text class="name" x="390.0" y="342">05  Execution Engine · 실행</text><text class="detail" x="390.0" y="363">Worker · 모델 Adapter · 등록 도구 · Skills · MCP · 영수증</text>
+<rect class="node" x="20" y="394" width="740" height="64" rx="2"/><text class="name" x="390.0" y="418">06  Independent Verifier · 독립 검증</text><text class="detail" x="390.0" y="439">Verifier · 범위 · 스냅샷 · 구조 · 승인된 테스트 증거</text>
 <rect class="node" x="20" y="470" width="740" height="64" rx="2"/><text class="name" x="390.0" y="494">07  공통 데이터 · 기억 계층</text><text class="detail" x="390.0" y="515">SQLite · 사실 / 진행 그래프 · 보관함 · Trace · 2KB 책갈피</text>
-<text class="caption" x="390" y="559">Kimchi Master는 독립 실험 모듈이며 본체와 미연결입니다.</text>
+<text class="caption" x="390" y="559">Verified Memory는 합성 및 제한된 검증 텍스트 스킬 경로만 연결합니다.</text>
 </svg>

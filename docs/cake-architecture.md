@@ -1,4 +1,6 @@
-# Cake: 4층 코드·문맥 탐색 구조
+# Context Retrieval: 4층 코드·문맥 탐색 구조
+
+> 현재 공개 명칭은 [구성요소 명칭표](component-names.md)를 따릅니다. 아래 기록의 날짜, 당시 구현 범위 및 내부 코드·스키마 이름은 유지합니다.
 
 상태: 설계 및 선택적 합성 카드 연결 (2026-12-22 KST) · 실제 프로젝트/모델 연결 전
 최초 설계 기준(역사적 기록): 공개 main 36dc181, 당시 109개 합성 테스트
@@ -6,15 +8,15 @@
 
 ## 0. 기존 구조와 책임 경계
 
-| 모듈(실제 코드 확인) | 기존 책임 | Cake와의 관계 |
+| 모듈(실제 코드 확인) | 기존 책임 | Context Retrieval와의 관계 |
 |---|---|---|
 | ownerchef/contracts.py: validate(), BASE, EDITABLE | 합성 명세·허용 파일·고정 검수·예산 | 기존 계약을 변경하거나 읽기 권한을 확대하지 않음 |
-| ownerchef/worker.py: ContextPacker.pack() | 카드 및 최대 32줄의 허용 파일 발췌, 해시 캐시, 8,000 직렬화 바이트 상한 | Cake가 선택한 원문 범위도 기존 조립기에서 검증 |
+| ownerchef/worker.py: ContextPacker.pack() | 카드 및 최대 32줄의 허용 파일 발췌, 해시 캐시, 8,000 직렬화 바이트 상한 | Context Retrieval가 선택한 원문 범위도 기존 조립기에서 검증 |
 | ownerchef/controller.py: _prepare_batch(), _execute_batch(), _check_batch(), _commit_batch() | 단일 작성자·승인·배정·영수증·통합 | 관찰 버전과 카드 범위의 소유자 |
-| ownerchef/controller.py: search_context_for_card() / ownerchef/search_ledger.py: SearchLedger.run() | 보관함 검색, 신규 결과 없는 검색 반복 제한 | Cake 탐색에도 별도의 유한 예산을 적용하되 공통 상한 우회 금지 |
+| ownerchef/controller.py: search_context_for_card() / ownerchef/search_ledger.py: SearchLedger.run() | 보관함 검색, 신규 결과 없는 검색 반복 제한 | Context Retrieval 탐색에도 별도의 유한 예산을 적용하되 공통 상한 우회 금지 |
 | ownerchef/context_filter.py: filter_output(), ownerchef/store.py: store_context(), search_context() | 16,384B 초과 도구 출력 보관 및 조회 | 지도·코드 인덱스와 실행 로그 보관함은 다른 데이터 |
 | ownerchef/workspace.py: scan(), observation_hash(), changes() | 합성 파일의 스냅샷·경계·변경 검증 | 원문 근거는 고정 관찰 스냅샷에서만 추출 |
-| ownerchef/verifier.py: run(), validate_receipt() | 고정 검수와 증거 기반 완료 | Cake는 독립 검수기를 대체하지 않음 |
+| ownerchef/verifier.py: run(), validate_receipt() | 고정 검수와 증거 기반 완료 | Context Retrieval는 독립 검수기를 대체하지 않음 |
 
 현 버전의 합성 작업 파일은 storage.txt, screen.txt, summary.txt 등 고정된 텍스트다.
 따라서 v0.1에서 실제 프로젝트 또는 외부 에이전트 홈을 탐색하는 구현은 금지한다.
@@ -89,7 +91,7 @@ OS 샌드박스 미검증, 실행 권한 없음 원칙 유지. 외부 패키지,
   변경 대상으로 승인된 파일 및 변경 범위를 포함하는 실제 원문 발췌와
   스냅샷 해시에 연결된 SourceReceipt가 필요하다.
 - 원문은 기존 ContextPacker의 허용 파일/최대 32줄 규칙을 유지한다.
-  Cake의 그룹 태그, 의존성, 테스트 이름은 추가 파일 읽기 허가가 아니다.
+  Context Retrieval의 그룹 태그, 의존성, 테스트 이름은 추가 파일 읽기 허가가 아니다.
   현재 v0.1은 승인된 쓰기 대상 외 원문을 읽지 않는다. 향후 별도의 read_scope가
   필요하면 명세 확장과 사용자의 승인부터 별도로 설계한다.
 - 모델이 변경 파일·수정 이유를 제시해도 독립 검수 통과로 보지 않는다.
@@ -188,8 +190,8 @@ SourceReceipt는 실제 조회한 바이트의 증명이며 수정 승인이나 
 
 ## 5. 평가 기준과 진행 판단
 
-Cake가 단순한 인덱스를 추가하는 데 그치지 않도록 먼저 실제 효과를 검증한다.
-동일한 합성 코드 읽기 과제에서 현재 ContextPacker 방식과 Cake 방식의:
+Context Retrieval가 단순한 인덱스를 추가하는 데 그치지 않도록 먼저 실제 효과를 검증한다.
+동일한 합성 코드 읽기 과제에서 현재 ContextPacker 방식과 Context Retrieval 방식의:
 - 성공률과 독립 검수 통과율 (기존보다 저하되면 도입 보류)
 - 정확한 변경 대상 식별 비율 및 누락 참조
 - 모델에 전달한 직렬화 바이트, 중복 바이트, 탐색 횟수, 분석 시간
@@ -222,12 +224,12 @@ Cake가 단순한 인덱스를 추가하는 데 그치지 않도록 먼저 실�
 동일한 한 줄 원문 요청을 비교했다. 기존 조립기의 수치는 읽을 경로와 줄을 이미 알고
 있는 경우다. 전체 파일 직렬화는 단순한 비교 기준이며 기존 조립기의 동작이 아니다.
 
-| 사례 | 전체 허용 원문 직렬화 | Cake 지도+그룹+원문 응답 합 | 기존 조립기(위치 사전 앎) | Cake와 조립기 응답을 모두 사용하는 경우 |
+| 사례 | 전체 허용 원문 직렬화 | Context Retrieval 지도+그룹+원문 응답 합 | 기존 조립기(위치 사전 앎) | Context Retrieval와 조립기 응답을 모두 사용하는 경우 |
 |---|---:|---:|---:|---:|
 | 작은 합성 | 69 B | 1,335 B | 210 B | 1,545 B |
 | 큰 합성 | 67,891 B | 1,403 B | 275 B | 1,678 B |
 
-큰 합성 전체 읽기 대비 Cake 응답량 약 97.93% 감소. 그러나 이미 위치를 정확히
+큰 합성 전체 읽기 대비 Context Retrieval 응답량 약 97.93% 감소. 그러나 이미 위치를 정확히
 알고 있으면 기존 ContextPacker가 더 저렴하고 작은 과제에서 지도 비용이 훨씬 크다.
 모델이 실제로 필요한 문맥을 올바르게 발견했는지 또는 모델 토큰을 절약했는지는
 아직 검증하지 않았다. 원문 선택이 미리 지정된 오프라인 합성 전송량 실험일 뿐이다.
@@ -236,7 +238,7 @@ Cake가 단순한 인덱스를 추가하는 데 그치지 않도록 먼저 실�
 추가로 변조 지도, 다른 스냅샷 참조, 정확 바이트 상한 및 시간 초과,
 기존 색인으로 범위를 넓히는 경우를 검사했다. 최종 121개 테스트 및 Ruff 모두 통과.
 
-권장: 읽을 경로가 명확한 작은 작업은 기존 직접 조립기를 우선한다. Cake는
+권장: 읽을 경로가 명확한 작은 작업은 기존 직접 조립기를 우선한다. Context Retrieval는
 탐색 불확실성이 있는 작업에만 선택적으로 사용한다. 이 정책의 실제 적용은 다음
 실험/구현 단계에서 독립적으로 검증한다.
 
@@ -261,7 +263,7 @@ Cake가 단순한 인덱스를 추가하는 데 그치지 않도록 먼저 실�
   무조건 싼 방법이 아니라 의존성 추적이 필요한 경우의 선택지다.
 - 신규 tests/test_cake_graph.py 5개: 방향/근거, 원문 연결, 범위가 좁을 때
   숨은 링크 비노출, 기존 그룹과 공통 예산, 오래된 스냅샷 및 잘못된 방향·limit 거부.
-- 최종 전체 **126개** 테스트 통과. Cake 전용 테스트 및 변경 파일 Ruff 통과.
+- 최종 전체 **126개** 테스트 통과. Context Retrieval 전용 테스트 및 변경 파일 Ruff 통과.
   이때의 워커/제어기 통합은 후속 단계였다. 아래 절에 후속 합성 통합 범위를 별도로 기록한다.
 
 
@@ -272,7 +274,7 @@ Cake가 단순한 인덱스를 추가하는 데 그치지 않도록 먼저 실�
 기존 의도 및 정확한 호출 승인에 묶는다. 모의 워커가 이 범위를 재확인하고
 고정 그래프 조회 1회 및 기존 허용 파일 최초 1줄 발췌 1회를 수행한 뒤
 기존 ContextPacker에 전달한다. 실제 파일 시스템 탐색, 추가 경로 승인,
-모델 호출은 없다. 결과의 최소 Cake 관찰 메타데이터는 제어기가 대조하며,
+모델 호출은 없다. 결과의 최소 Context Retrieval 관찰 메타데이터는 제어기가 대조하며,
 이것은 검수 영수증이나 실행 권한이 아니다. 기존 3회 팩 호출·예산을 유지한다.
 
 실행 예시: `./blusil --state "$state" start examples/cake-demo.json`,
@@ -305,7 +307,7 @@ v0.2 보완으로 선택적 합성 경로의 `expected_queries`와
 
 ## 실제 Git 프로젝트 탐색 (읽기 전용)
 
-합성 Cake와 별도로 `ownerchef/project_cake.py`는 사용자가 지정한 Git 작업
+합성 Context Retrieval와 별도로 `ownerchef/project_cake.py`는 사용자가 지정한 Git 작업
 트리 루트의 추적 파일만 읽는다. 최대 4,096개 경로, 512개 소스, 파일당
 128 KiB, 총 8 MiB로 제한한다. 숨김·비밀 이름 패턴·심볼릭 링크·바이너리·
 범위 초과 파일 및 미추적 파일은 제외한다. 이는 비밀 감지나 OS 격리를

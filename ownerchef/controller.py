@@ -90,14 +90,40 @@ class Controller:
             raise Rejected("frozen snapshot does not match the current artifact")
         return tree
 
+    @staticmethod
+    def _require_completed_receipts(row, attempts):
+        if any(not a["receipt"] for a in attempts):
+            raise Rejected("unfinished execution intent; no automatic replay")
+        proposed = {a["card"] for a in attempts
+                    if json.loads(a["receipt"]).get("outcome") == "PROPOSED"}
+        if not set(json.loads(row["done"])).issubset(proposed):
+            raise Rejected("completed card lacks execution evidence")
+
+    def verified_receipt(self, row, tree):
+        """Apply the same recorded-evidence check to status and read-only handoff."""
+        self._require_completed_receipts(row, self.attempt_rows(row["id"]))
+        receipt = json.loads(row["verification"] or "null")
+        verifier.validate_receipt(receipt, tree, row["snapshot_hash"])
+        recorded = self.db.execute(
+            "SELECT 1 FROM checks WHERE job=? AND snapshot_hash=? AND receipt=? LIMIT 1",
+            (row["id"], row["snapshot_hash"], row["verification"]),
+        ).fetchone()
+        if receipt["exit_code"] != 0 or recorded is None:
+            raise Rejected("no matching successful verifier receipt")
+        return receipt
+
     def status(self, id=None):
         if id is None:
             return [self.status(r["id"]) for r in self.db.execute("SELECT id FROM jobs ORDER BY id").fetchall()]
         row = self.job(id)
         if row["status"] in {"READY_TO_VERIFY", "VERIFIED"}:
             try:
-                self.frozen(row)
-            except (Rejected, OSError, UnicodeError) as exc:
+                tree = self.frozen(row)
+                if row["status"] == "VERIFIED":
+                    self.verified_receipt(row, tree)
+                else:
+                    self._require_completed_receipts(row, self.attempt_rows(id))
+            except (ValueError, OSError) as exc:
                 with self.db:
                     self.state(id,"BLOCKED",str(exc),clear=True)
                 row = self.job(id)
@@ -220,8 +246,7 @@ class Controller:
         if row["status"] not in {"QUEUED","RUNNING","WAITING_APPROVAL"}:
             raise ValueError("job is not eligible for an approval")
         attempts = self.attempt_rows(id)
-        if any(a["receipt"] is None for a in attempts):
-            raise ValueError("unfinished execution intent; no automatic replay")
+        self._require_completed_receipts(row, attempts)
         spec = json.loads(row["spec"])
         if digest(spec) != row["spec_hash"] or spec["id"] != id:
             raise ValueError("approval contract does not match the job")
@@ -231,13 +256,7 @@ class Controller:
             raise ValueError("approval requires a dependency-ready gated card")
         card = matches[card_id]
         history = [a for a in attempts if a["card"] == card_id]
-        receipts = [json.loads(a["receipt"]) for a in history]
-        budget = card["max_tokens"] - sum(r.get("tokens",0) for r in receipts)
-        calls = 12 - sum(r.get("calls",0) for r in receipts)
-        attempt = len(history)+1
-        if (budget <= 0 or calls <= 0 or attempt > card["max_attempts"] or history and
-                time.time() >= json.loads(history[0]["intent"])["start"] + card["max_seconds"]):
-            raise ValueError("budget exhausted for " + card_id)
+        attempt, _, _, budget, calls = self._remaining_budget(card, history, time.time())
         routing = orchestration.Providers(self.db,id,spec.get("provider_chain",["mock"]),
                                           spec.get("rotate",False))
         provider = routing.next(advance=False)
@@ -326,9 +345,11 @@ class Controller:
                 raise ValueError("job is not eligible for this approval")
         if row["status"] not in {"QUEUED", "RUNNING", "WAITING_APPROVAL", "PAUSED"}:
             return self.status(id)
-        if any(a["receipt"] is None for a in self.attempt_rows(id)):
+        try:
+            self._require_completed_receipts(row, self.attempt_rows(id))
+        except Rejected as exc:
             with self.db:
-                self.state(id,"BLOCKED","unfinished execution intent; no automatic replay")
+                self.state(id,"BLOCKED",str(exc),clear=True)
             return self.status(id)
         cards = json.loads(row["spec"])["cards"]
         if prefer is not None:
@@ -403,6 +424,32 @@ class Controller:
         results, issues, conflict = self._check_batch(planned, tree, results)
         return self._commit_batch(row, tree, done, results, issues, conflict, routing, traces, planned)
 
+    @staticmethod
+    def _remaining_budget(card, history, now):
+        """Read the same remaining bounds for preview, recovery and dispatch."""
+        if any(not a["receipt"] for a in history):
+            raise Rejected("unfinished execution intent; no automatic replay")
+        receipts = [json.loads(a["receipt"]) for a in history]
+        attempt = len(history) + 1
+        started = json.loads(history[0]["intent"])["start"] if history else now
+        deadline = started + card["max_seconds"]
+        allowance = card["max_tokens"] - sum(r.get("tokens", 0) for r in receipts)
+        calls = 12 - sum(r.get("calls", 0) for r in receipts)
+        if attempt > card["max_attempts"] or allowance <= 0 or calls <= 0 or now >= deadline:
+            raise Budget("budget exhausted for " + card["id"])
+        return attempt, started, deadline, allowance, calls
+
+    def _preflight_repair(self, job_id, cards, invalid):
+        """Stop before any replay if a known dependent cannot be retried."""
+        previous = self.attempt_rows(job_id)
+        now = time.time()
+        for card in cards:
+            if card["id"] in invalid:
+                history = [a for a in previous if a["card"] == card["id"]]
+                self._remaining_budget(card, history, now)
+        # This is only an early rejection check. Every actual execution still
+        # revalidates budgets, scope, observation and any exact-call approval.
+
     def _prepare_batch(self, row, ready, tree, approval_id=None):
         id = row["id"]
         entries = []
@@ -420,15 +467,11 @@ class Controller:
         approval = self._approval(id, approval_id, usable=True) if approval_id is not None else None
         for c in ready:
             history = [p for p in previous if p["card"] == c["id"]]
-            past = [json.loads(p["receipt"]) for p in history]
-            attempt = len(history) + 1
-            started = json.loads(history[0]["intent"])["start"] if history else now
-            deadline = started + c["max_seconds"]
-            allowance = c["max_tokens"] - sum(p.get("tokens",0) for p in past)
-            call_limit = 12 - sum(p.get("calls",0) for p in past)
-            if attempt > c["max_attempts"] or allowance <= 0 or call_limit <= 0 or now >= deadline:
+            try:
+                attempt, started, deadline, allowance, call_limit = self._remaining_budget(c, history, now)
+            except (Budget, Rejected) as exc:
                 with self.db:
-                    self.state(id,"BLOCKED","budget exhausted for " + c["id"])
+                    self.state(id, "BLOCKED", str(exc))
                 return [], routing
             entries.append((c,attempt,{"start":started,"deadline":deadline,"allowance":allowance,
                                        "call_limit":call_limit,"input_hash":digest(tree)}))
@@ -691,7 +734,7 @@ class Controller:
         # Only after the independent pass and its receipt have committed. A
         # blocked/failed attempt may still be the only local diagnostic evidence.
         attempts = self.attempt_rows(id)
-        if any(attempt["receipt"] is None for attempt in attempts):
+        if any(not attempt["receipt"] for attempt in attempts):
             return
         root = self.root / ("work-" + id)
         for attempt in attempts:
@@ -750,6 +793,7 @@ class Controller:
             elif row["repairs"] == 0:
                 try:
                     invalid = verifier.repair_scope(cards, receipt["failed_paths"])
+                    self._preflight_repair(id, cards, invalid)
                 except ValueError as exc:
                     self.state(id, "BLOCKED", str(exc), clear=True)
                 else:

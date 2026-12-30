@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/legacy-artwork.png" alt="blue-silence artwork" width="280" />
+<img src="docs/legacy-artwork.png" alt="blue-silence artwork" width="116" />
 
 # blue-silence
 
@@ -19,82 +19,21 @@ English · [한국어](README.ko.md)
 
 </div>
 
+- **Independent verification:** require execution evidence, not a worker’s success message.
+- **Selective recovery:** retry the failed work and affected dependents, not everything.
+- **Scoped execution:** explicit file scope and one-use approvals.
+
+## Real Codex run: catch a failure, repair, verify
+
 <div align="center">
 
-<img src="docs/real-bug-demo.gif" alt="Historical multiline input bug: failure, evidence rejection, repair, tests pass" width="960" />
+<img src="docs/codex-recovery-terminal.en.gif" alt="Actual Codex run: reviewed change, one failed test, scoped repair, all four tests pass, original unchanged" width="960" />
 
 </div>
 
-A real historical input regression is reproduced locally. An incomplete patch is rejected by the test gate; an approved repair passes **9/9 tests**. The original fix commit's historical GitHub Actions run in the private backup passed **4/4 jobs**. New public CI has its own badge. Local replay takes about one second; the GIF is paced captured output, not a live AI-generated fix or new remote CI on the uncommitted working tree. [Reproduction and evidence](docs/real-bug-demo.md).
+In a disposable synthetic checkout with a deliberately seeded discount bug, a real Codex Sol proposal implemented free shipping. Its independent review passed, but local tests caught the remaining bug: **3/4 passed** (3800 instead of 3200). A separately approved Codex repair was independently reviewed, and the same tests then passed **4/4**. A separate unittest rerun also passed 4/4, and the original source and test files were unchanged.
 
-## Why blue-silence?
-
-blue-silence separates planning, execution and independent verification. Within its supported workflows, a worker's success message alone is not enough to accept a result.
-
-- **Small, offline core:** Python standard library, SQLite, and local Git. No model API or external Python package is required for the synthetic workflow.
-- **Controlled execution:** explicit file scope, one-use approval, durable intent and receipt records, and fail-closed recovery.
-- **Independent verification:** the controller checks evidence against the approved snapshot rather than trusting a worker's success message.
-- **Bounded context:** retrieve relevant source excerpts, archive large outputs, and resume with a bookmark of at most 2,048 UTF-8 bytes.
-
-> [!IMPORTANT]
-> blue-silence is a v0.1 prototype with a synthetic core and separate, restricted real-file workflows. It is not a general autonomous agent runner or a verified OS sandbox. Optional local-model advice uses an existing separate MLX environment.
-
-## Architecture
-
-### Selective feedback
-
-**Harvest → Doma → Controller → Workers → Verifier → Result**
-
-The intended workflow revisits only the necessary stage. Repair requires the controller to review scope and approve the action again.
-
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 26, "rankSpacing": 30, "padding": 10, "useMaxWidth": true}}}%%
-flowchart TB
-    H["Harvest<br/>Gather context"] --> D["Doma<br/>Prepare task plan"]
-    D --> C["Controller<br/>Review and approve"]
-    C --> W["Workers / tools<br/>Execute in scope"]
-    W --> V["Verifier<br/>Check evidence"]
-    V -->|Pass| R(["Result"])
-    V -. "Missing context" .-> H
-    V -. "Revise plan" .-> D
-    V -. "Review repair" .-> C
-    V -. "Verified experience" .-> K["Kimchi Master<br/>Experimental memory"]
-    K -. "Future reference" .-> H
-    S["Steering<br/>User intervention"] --> C
-
-    classDef control stroke:#58a6ff,stroke-width:2px,font-weight:bold;
-    classDef check stroke:#3fb950,stroke-width:2px,font-weight:bold;
-    classDef memory stroke:#8c959f,stroke-dasharray:5 3;
-    class C control;
-    class V,R check;
-    class K,S memory;
-```
-
-### Seven responsibility layers
-
-| Layer | Responsibility |
-| --- | --- |
-| 1. Interaction | CLI, natural language, Steering, review and progress |
-| 2. Control plane | Controller, state, approvals, budget, scheduling, pause / resume |
-| 3. Harvest | Map, static relations, source excerpts |
-| 4. Doma | Task cards, scope, dependencies |
-| 5. Execution | Worker, model adapter, registered tools, skills, MCP, receipts |
-| 6. Independent verification | Scope, snapshot, structure, approved test evidence |
-| 7. Shared data and memory | SQLite, facts, progress graph, context archive, traces, 2 KB bookmark; Kimchi Master is connected in the synthetic and narrow verified text-skill lanes |
-
-### Component status
-
-| Component | Responsibility | Current status |
-| --- | --- | --- |
-| **Harvest** (formerly Cake) | Search a bounded snapshot, select relevant source | Real Git project read-only pilot |
-| **Doma** | Decompose work and specify scope/dependencies | Real-project read-only card proposal; synthetic preview retained |
-| **Controller** | Approval, scheduling, single-writer state, receipts | Implemented; workflow-specific paths |
-| **Workers and tools** | Mock worktree jobs; bounded document/file tools | Implemented within defined scopes |
-| **Verifier** | Snapshot, structural and separately approved test evidence | Implemented within each path |
-| **Steering** | Pause, resume, cancel and safe-boundary intervention | Partial; no live model interrupt |
-| **Kimchi Master** | Review, reuse and retire verified memories | Synthetic receipt and narrow verified text-skill use; human review and bounded recall |
-
-Dashed feedback arrows describe the integration goal, not a general-purpose autonomous pipeline. Kimchi Master is connected to the synthetic path and independently verified first-party text-skill uses; general model and project memory remains unconnected. [Design notes](docs/blusil-design-v02.md) · [Harvest design](docs/cake-architecture.md) · [Doma design](docs/dynamic-planning.md) · [Memory design](docs/kimchi-master.md).
+This 22-second GIF renders the actual PTY terminal output captured during a second, separately approved run of the same fixture. Only selected safe CLI fields were displayed, idle waits were shortened, and English explanatory captions were added below the unchanged terminal viewport. It is not a GUI screen recording or a reconstructed summary. This demonstrates a bounded workflow, not verified OS sandboxing or general agent reliability. [Procedure and limitations](docs/codex-recovery-demo.md) · [Sanitized terminal-run evidence](docs/codex-recovery-terminal-evidence.json) · [Try the separate offline demo below](#quick-start).
 
 ## Quick start
 
@@ -108,6 +47,42 @@ uv tool install 'git+https://github.com/pullyo/blue-silence.git'
 blusil-demo
 ```
 
+The offline demo deliberately rejects a wrong result, repairs only the failed work and its dependent card, and verifies the new snapshot. **No model, API key or paid service is required for this demo.**
+
+### Reproduce a historical bug
+
+<div align="center">
+
+<img src="docs/real-bug-demo.gif" alt="Historical multiline input bug: failure, evidence rejection, repair, tests pass" width="960" />
+
+</div>
+
+A real historical input regression is reproduced locally. An incomplete patch is rejected by the test gate; an approved repair passes **9/9 tests**. The original fix commit's historical GitHub Actions run in the private backup passed **4/4 jobs**. New public CI has its own badge. Local replay takes about one second; the GIF is paced captured output, not a live AI-generated fix or new remote CI on the uncommitted working tree. [Reproduction and evidence](docs/real-bug-demo.md).
+
+### Current CLI
+
+<div align="center">
+
+<img src="docs/screenshots/cli-startup-current.en.png" alt="Interactive console · English locale" width="960" />
+
+</div>
+
+Actual terminal output from a fresh isolated session, rendered from ANSI cells. No model or project is configured; no work has started. [Capture details](docs/screenshots/cli-startup-current.en.manifest.json).
+
+## Why blue-silence?
+
+blue-silence separates planning, execution and independent verification. Within its supported workflows, a worker's success message alone is not enough to accept a result.
+
+- **Small, offline core:** Python standard library, SQLite, and local Git. No model API or external Python package is required for the synthetic workflow.
+- **Controlled execution:** explicit file scope, one-use approval, durable intent and receipt records, and fail-closed recovery.
+- **Independent verification:** the controller checks evidence against the approved snapshot rather than trusting a worker's success message.
+- **Bounded context:** retrieve relevant source excerpts, archive large outputs, and resume with a bookmark of at most 2,048 UTF-8 bytes.
+
+> [!IMPORTANT]
+> blue-silence is a v0.1 prototype with a synthetic core and separate, restricted real-file workflows. It is not a general autonomous agent runner or a verified OS sandbox. Optional local-model advice uses an existing separate MLX environment.
+
+### Other installation options
+
 From a local checkout, use `uv tool install .` instead.
 
 ```sh
@@ -118,6 +93,10 @@ cd blue-silence
 The offline uv install and standalone commands were tested. pipx uses the same standard packaging metadata but was not directly tested. The installed synthetic demo took about 1.3 seconds in one run; installer time varies. The dependency-free checkout launcher `./install` remains available. The direct URL installs from the accessible repository. [Installation, removal and limitations](docs/install.md).
 
 For interactive setup and the console, run `./blusil`. At the `blusil ❯` prompt, enter a natural-language request for registered tools if an optional local model is configured. Use `/demo` explicitly for the no-model synthetic demonstration, `/status` for jobs, and `/inspect <job-id>` for evidence. An empty Enter starts no work.
+
+For the installed tool, run `blusil`; from a checkout, run `./blusil`.
+
+A successful worker report is not evidence of completion. The offline demo exercises that distinction with a fixed verifier and a temporary Git repository.
 
 ### See verification and selective repair in action
 
@@ -143,11 +122,71 @@ Expected lifecycle: `READY_TO_VERIFY → VERIFIED`. Two ready mock cards can run
 
 `./blusil workbench` shows recorded job/card states, allowlisted failure reasons and approval status without modifying the state. It is a committed-state snapshot, not live worker monitoring. [Workbench](docs/workbench.md) · [Extension quickstart](docs/extensions-quickstart.md) · [Purify integration pilot](docs/purify-workflow.md).
 
+## Architecture
+
+### Adaptive Recovery (selective feedback loop)
+
+**Context Retrieval → Task Planner → Orchestrator → Execution Engine → Independent Verifier → Result**
+
+The intended workflow revisits only the necessary stage. Repair requires the controller to review scope and approve the action again.
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 26, "rankSpacing": 30, "padding": 10, "useMaxWidth": true}}}%%
+flowchart TB
+    H["Context Retrieval<br/>Gather context"] --> D["Task Planner<br/>Prepare task plan"]
+    D --> C["Orchestrator<br/>Review and approve"]
+    C --> W["Execution Engine<br/>Execute in scope"]
+    W --> V["Independent Verifier<br/>Check evidence"]
+    V -->|Pass| R(["Result"])
+    V -. "Missing context" .-> H
+    V -. "Revise plan" .-> D
+    V -. "Review repair" .-> C
+    V -. "Verified experience" .-> K["Verified Memory<br/>Scoped memory reuse"]
+    K -. "Future reference" .-> H
+    S["Steering<br/>User intervention"] --> C
+
+    classDef control stroke:#58a6ff,stroke-width:2px,font-weight:bold;
+    classDef check stroke:#3fb950,stroke-width:2px,font-weight:bold;
+    classDef memory stroke:#8c959f,stroke-dasharray:5 3;
+    class C control;
+    class V,R check;
+    class K,S memory;
+```
+
+### Seven responsibility layers
+
+[Component naming and legacy compatibility](docs/component-names.md). The public names are descriptive labels, not changes to commands, state schemas or implementation boundaries.
+
+| Layer | Responsibility |
+| --- | --- |
+| 1. Interaction | CLI, natural language, Steering, review and progress |
+| 2. Orchestrator | Control plane, state, approvals, budget, scheduling, pause / resume |
+| 3. Context Retrieval | Map, static relations, source excerpts |
+| 4. Task Planner | Task cards, scope, dependencies |
+| 5. Execution Engine | Worker, model adapter, registered tools, skills, MCP, receipts |
+| 6. Independent Verifier | Scope, snapshot, structure, approved test evidence |
+| 7. Shared data and memory | SQLite, facts, progress graph, context archive, traces, 2 KB bookmark; Verified Memory is connected in the synthetic and narrow verified text-skill lanes |
+
+### Component status
+
+| Component | Responsibility | Current status |
+| --- | --- | --- |
+| **Context Retrieval** | Search a bounded snapshot, select relevant source | Real Git project read-only pilot |
+| **Task Planner** | Decompose work and specify scope/dependencies | Real-project read-only card proposal; synthetic preview retained |
+| **Orchestrator** | Approval, scheduling, single-writer state, receipts | Implemented; workflow-specific paths |
+| **Execution Engine** | Mock worktree jobs; bounded document/file tools | Implemented within defined scopes |
+| **Independent Verifier** | Snapshot, structural and separately approved test evidence | Implemented within each path |
+| **Steering** | Pause, resume, cancel and safe-boundary intervention | Partial; no live model interrupt |
+| **Verified Memory** | Review, reuse and retire verified memories | Synthetic receipt and narrow verified text-skill use; human review and bounded recall |
+
+Dashed feedback arrows describe the integration goal, not a general-purpose autonomous pipeline. Verified Memory is connected to the synthetic path and independently verified first-party text-skill uses; general model and project memory remains unconnected. [Design notes](docs/blusil-design-v02.md) · [Context Retrieval design](docs/cake-architecture.md) · [Task Planner design](docs/dynamic-planning.md) · [Memory design](docs/kimchi-master.md).
+
 ### Quick setup wizard
 
 ```sh
 ./blusil setup
 ./blusil setup --show
+./blusil models status
 ./blusil chat --request "Hello, Saku"
 ./blusil project session   # if a default project and output were selected
 ```
@@ -183,8 +222,19 @@ prove language quality or distinguish every Simplified/Traditional character.
 No unguarded conversation fallback is used. The owned Saku session is released
 before a specialist loads, and when the console exits. Local MLX specialist
 paths are replaceable independently.
-The generic Codex CLI, Claude Code and API profiles remain pending. **Codex
-Sol** is a separate code-role choice for project proposals. The project policy
+Connection inspection is separate from model generation: `./blusil models
+status` reads the profiles without probing, and `./blusil models status --probe`
+checks explicitly configured localhost endpoints and supported official CLI
+login status. `models discover-local --port PORT` reads only the fixed
+`127.0.0.1:PORT/v1/models` route; `models connect-local code --port PORT --model ID`
+registers a discovered model as a pending specialist connection without
+replacing the active model or generating anything.
+The generic Codex CLI, Claude Code, API and loopback specialist generation
+adapters remain pending. Local login or model-list success is not proof of
+generation readiness. API configuration checks environment-name presence only;
+no keys are loaded or external requests made. **Codex Sol** is a separate
+code-role choice for project proposals. See [model connections](docs/model-connections.md).
+The project policy
 controls whether blue-silence can make copies and run tests. The offline core
 and legacy local configuration also work without setup.
 
@@ -203,9 +253,53 @@ and legacy local configuration also work without setup.
 
 The optional local model is configured in ignored `.env.document-model.json` with absolute paths to an existing MLX Python environment and local model. It proposes actions; it cannot grant execution permissions. See [tool, skill and MCP details](docs/tool-skill-mcp.md) and the [Korean usage guide](docs/guide.ko.md).
 
+### Edit one function in a large Python file
+
+Tracked UTF-8 Python files can be up to 1 MiB each within the 8 MiB project budget. This offline example proposes a unique literal replacement within one function. Create an output directory outside the repository first.
+
+```sh
+./blusil project edit-plan /path/to/repo --output-dir /existing/output \
+  --file calc.py --function Bill.total --request 'Multiply the inputs' \
+  --before 'return a+b' --after 'return a*b'
+```
+
+Check `changes[].scope` before separately approving the copy with `edit-run`. Trusted tests need separate approval. Omit both `--before` and `--after` to use a configured local model. Keep sensitive text out of command-line arguments.
+
+With one file, `edit-plan` and `parallel-plan` accept `--function name` or `--function Class.method`. For definitions larger than 4 KiB, use `--function Bill.total@230` to select up to 4 KiB around an absolute line number. Requests can name a function in larger files, e.g. `Fix Bill.total in calc.py`. Ambiguous names and out-of-scope edits are rejected. Renaming functions and editing decorators are unsupported.
+
+### Improve one Python function after a test failure
+
+Use `project improve` only on trusted projects. Tests and generated code run without OS isolation.
+
+```sh
+./blusil project improve /path/to/repo --output-dir /existing/output \
+  --file calc.py --function Bill.total --request 'Correct the calculation using the existing tests' \
+  --attempts 2 --approve-copies --trust-project-code
+```
+
+The controller runs unittest discovery in `tests/` on an unchanged indexed copy first. If tests already pass, no model is called. On failure, the local code model receives the current function window and up to three failure records with test names, exceptions, frames and available assertions. Review each proposal and type `YES` to authorize its copy and test together. **`--auto-retest` also authorizes execution of generated code without further review.** Use this option only in a trusted isolated environment. Treat model diagnoses as hypotheses and check `history` for measured results.
+
+- Two attempts by default, at most three. Invalid proposals consume attempts. Repeated file contents, suite changes or unverified tests stop the loop. Originals are never automatically replaced.
+- For a failed single-function edit tested with this runner, supply `--from-job ID` instead of the root, output, file and function. Completed repairs and automatic chains cannot be extended.
+- Use the configured local code model or pass `--qwen-gguf /path/to/model.gguf` for a local Qwen3 Instruct model with `llama-completion` on PATH. Execution and model policies still apply. No external inference is requested.
+- Use `project edit-status ID` to recheck each copy and its receipts. Only indexed files are copied. Check missing dependencies and fixtures before attempting a code repair.
+
+### Discover a failing function without specifying a target
+
+```sh
+./blusil project improve /path/to/repo --discover --output-dir /existing/output \
+  --approve-copies --trust-project-code --attempts 3
+```
+
+Omit `--file`, `--function` and `--from-job`. A request is optional. Discovery scans indexed Python implementations, runs unittest discovery under `tests/` on an unchanged copy, then uses structured traceback frames or a direct imported call inside a failed assertion. Ambiguous, unrelated or incomplete failures stop automatic editing. Check `discovery` for coverage and localization, and `history` for outcomes.
+
+- `--probe-strings` exercises simple module-level predicates that explicitly guard string arguments. It adds Unicode cases and requires rejection of previously exceptional inputs on retry. Use it only where this contract is appropriate.
+- `--include-local-python` includes non-ignored untracked Python files and top-level Python launchers. Copies omit Git history and native build products. Check skipped tests separately.
+- Review each proposal by default. `--auto-retest` executes generated changes without individual confirmation. Use only in a trusted isolated environment. No OS sandbox is provided.
+
 ### Codex Sol project proposals
 
-Choose **Codex Sol** in the code step of `./blusil setup` to use it for natural-language project work in the console and `project session`. Doma finds candidates locally by keyword. Name the tracked files in your goal to narrow the scope. For a one-off request, use console `/project-parallel <repo> <output>` or run:
+Choose **Codex Sol** in the code step of `./blusil setup` to use it for natural-language project work in the console and `project session`. Task Planner finds candidates locally by keyword. Name the tracked files in your goal to narrow the scope. For a one-off request, use console `/project-parallel <repo> <output>` or run:
 
 ```sh
 ./blusil project parallel-plan /path/to/repo --output-dir /existing/output \
@@ -213,9 +307,9 @@ Choose **Codex Sol** in the code step of `./blusil setup` to use it for natural-
   --independent
 ```
 
-Use `--independent` only when you know the edits can be proposed in isolation. By default, two files run sequentially. blue-silence defers a pair connected by a detected Python import path through indexed files. Static imports cover only part of the runtime graph. The command accepts one or two tracked UTF-8 files of at most 4 KiB each and one exact replacement per file. Larger or ambiguous requests need a narrower scope.
+Use `--independent` only when you know the edits can be proposed in isolation. By default, two files run sequentially. blue-silence defers a pair connected by a detected Python import path through indexed files. Static imports cover only part of the runtime graph. The command accepts one or two tracked files, one exact replacement per file and up to 4 KiB of source per worker. For larger Python files select a function.
 
-Inspect the displayed goal and full selected file contents and enter **YES** to send them to OpenAI via the official Codex CLI using its existing ChatGPT login. Each worker receives only its own displayed packet. The separate reviewer receives the goal and exact proposed replacements. A malformed or timed-out worker can get one retry on the same packet. Declining stops before any Codex invocation, and resuming a saved job takes you back to local approval. Secret screening covers common patterns. Inspect the preview for credentials, private data and confidential content before approving it.
+Inspect the displayed goal and selected source excerpts and enter **YES** to send them to OpenAI via the official Codex CLI using its existing ChatGPT login. Each worker receives only its own displayed packet. The separate reviewer receives the goal and exact proposed replacements. A malformed or timed-out worker can get one retry on the same packet. Declining stops before any Codex invocation, and resuming a saved job takes you back to local approval. Secret screening covers common patterns. Inspect the preview for credentials, private data and confidential content before approving it.
 
 The CLI must support the required flags and report ChatGPT authentication. blue-silence fixes the requested model to `gpt-6.2-sol`, strips inherited API keys and endpoint overrides, and uses fresh empty working directories, ephemeral threads, read-only mode and disabled shell tools, hooks, plugins and subagents. blue-silence rejects tool activity in the CLI event stream. It requires an installation reachable with the standard system or Homebrew executable paths for any wrapper dependencies. It refuses ambient `AGENTS.md` instructions in the default Codex home and temporary-directory ancestors. The installed CLI still uses the real home for authentication and can access resources allowed by the OS. These controls provide no verified OS read isolation. `network_enabled` remains false for arbitrary tools. The per-request Codex transport is the explicit exception.
 
@@ -243,9 +337,9 @@ SQLite retains intent, receipts, progress, and an indexed context archive (FTS5 
 python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 ```
 
-Local validation after adding the opt-in Codex Sol project workflow: **391 tests passed** (Python 3.15.2), and Ruff passed. On December 27, 2026, a disposable real CLI project run used two distinct actual Sol workers (3.71 seconds of observed subprocess overlap), a third independent Sol review (PASS), and three passing trusted unittest tests. The source snapshot and test files were unchanged. A separate Korean natural-language project session demonstrated 4.18 seconds of worker overlap and paused without writing before exact approval. These are bounded local demonstrations, not a production reliability or OS-isolation claim. See live [GitHub Actions](https://github.com/pullyo/blue-silence/actions) for each OS/Python matrix status; [historical CI and PTY evidence](docs/ci-validation.md) is recorded separately. A passed synthetic test is not proof of universal agent reliability.
+Historical local validation (December 27, 2026) after adding the opt-in Codex Sol project workflow: **391 tests passed** (Python 3.15.2), and Ruff passed. On December 27, 2026, a disposable real CLI project run used two distinct actual Sol workers (3.71 seconds of observed subprocess overlap), a third independent Sol review (PASS), and three passing trusted unittest tests. The source snapshot and test files were unchanged. A separate Korean natural-language project session demonstrated 4.18 seconds of worker overlap and paused without writing before exact approval. These are bounded local demonstrations, not a production reliability or OS-isolation claim. See live [GitHub Actions](https://github.com/pullyo/blue-silence/actions) for each OS/Python matrix status; [historical CI and PTY evidence](docs/ci-validation.md) is recorded separately. A passed synthetic test is not proof of universal agent reliability.
 
-**Rust migration, phase 1:** The optional native scheduler is now built and connected to real Codex Sol parallel project work. Local validation: 407 Python tests, 2 Rust executable tests, 3.808 seconds of actual two-worker overlap, distinct independent review, and three passing copy tests. See [native build, protocol and remaining scope](docs/rust-migration.md).
+**Rust migration, phase 1:** The optional native scheduler is now built and connected to real Codex Sol parallel project work. Historical phase-1 local validation (December 27, 2026): 407 Python tests, 2 Rust executable tests, 3.808 seconds of actual two-worker overlap, distinct independent review, and three passing copy tests. See [native build, protocol and remaining scope](docs/rust-migration.md).
 
 **Still in development:** unified selective recovery across real tool paths, fully dynamic work decomposition, live interruption, general memory in real model and project workflows, and OS-level isolation. There is no arbitrary shell execution by the model. Run project tests only in explicitly trusted code; a copied directory is not a security sandbox. No measured general model-token or cost-saving claim is made.
 
@@ -265,7 +359,7 @@ blue-silence is the product name and `blusil` is the primary CLI. The legacy `./
 
 ### Registered skill lifecycle
 
-Explicitly register a local SKILL.md with task and keyword metadata; the local agent selects matching guidance, and the interactive Doma review binds the same version to its edit plan. Reviewed verified first-party text-tool uses can be recalled as bounded advisory evidence only. No scripts are executed from skills, and no automatic permission is granted. [Skill commands and limitations](docs/tool-skill-mcp.md#5-registered-skill-lifecycle-and-project-integration).
+Explicitly register a local SKILL.md with task and keyword metadata; the local agent selects matching guidance, and the interactive Task Planner review binds the same version to its edit plan. Reviewed verified first-party text-tool uses can be recalled as bounded advisory evidence only. No scripts are executed from skills, and no automatic permission is granted. [Skill commands and limitations](docs/tool-skill-mcp.md#7-registered-skill-lifecycle-and-project-integration).
 
 ## License
 

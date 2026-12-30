@@ -104,7 +104,7 @@ class Board:
         if "resume_block" in result:
             bookmark = json.dumps(result["resume_block"], ensure_ascii=False, separators=(",", ":"))
             self.line(f"  책갈피 ({result['resume_block_bytes']} B): " + visible(bookmark))
-        self.line("  모의 셰프 · 실제 AI 호출 없음")
+        self.line("  모의 실행 엔진 · 실제 AI 호출 없음")
 
 def invoke(state, board, command, arg, *, prefer=None):
     root = state_root(state)

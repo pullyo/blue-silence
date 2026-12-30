@@ -1,0 +1,16 @@
+{
+  "method": "Actual isolated ownerchef shell PTY output rendered from terminal cells; not a desktop screenshot or mockup",
+  "language": "en",
+  "pty_cols": 92,
+  "pty_rows": 21,
+  "state": "fresh isolated plan-only session; all models disabled, no project selected; startup then /exit only",
+  "captured_on": "2026-12-30",
+  "png_sha256": "02e12b378ff7c0dcff31b4b4ef49ece3b5ead67064c84ea5aa9ed44821d6ef43",
+  "ansi_sha256": "36d5f9722a3b4759c87a7bf0d2cbb21ace33f1d61b84fb728483712ad9b377e6",
+  "pixels": [
+    1148,
+    584
+  ],
+  "raw": "cli-startup-current.en.ansi",
+  "png": "cli-startup-current.en.png"
+}

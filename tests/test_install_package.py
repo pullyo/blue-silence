@@ -23,7 +23,7 @@ class PackagedInstallTests(unittest.TestCase):
             home.mkdir()
             source = root / 'source checkout'
             source.mkdir()
-            for name in ('pyproject.toml', 'README.md', 'LICENSE', 'NOTICE'):
+            for name in ('pyproject.toml', 'README.md', 'README.pypi.md', 'MANIFEST.in', 'LICENSE', 'NOTICE'):
                 shutil.copy2(ROOT / name, source / name)
             for name in ('ownerchef', 'examples'):
                 shutil.copytree(ROOT / name, source / name,

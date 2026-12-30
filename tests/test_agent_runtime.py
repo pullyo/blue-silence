@@ -29,6 +29,41 @@ class AgentRuntimeTests(unittest.TestCase):
     def create(self,calls,**kwargs):
         return self.ctl().create('perform approved task',infer=lambda payload:json.dumps({'calls':calls}),**kwargs)
 
+    def duplicate_title_plan(self):
+        with ZipFile(self.source) as package:
+            xml=package.read('Contents/section0.xml').decode()
+        para=xml[xml.index('<hp:p>'):xml.index('</hp:p>')+7]
+        with ZipFile(self.source,'w') as package:
+            package.writestr('mimetype','application/hwp+zip')
+            package.writestr('Contents/section0.xml',xml.replace(para,para*2))
+        action={'tool':'document.replace','arguments':{'before':'Old title','after':'New title'}}
+        return self.ctl().create('첫 제목만 바꾸기',source=self.source,output=self.root,
+                                 infer=lambda _:json.dumps({'calls':[action]}))
+
+    def test_gate_duplicate_document_preview_shows_exact_count(self):
+        from ownerchef.console import agent_result
+        p=self.duplicate_title_plan()
+        lines=[]
+        class Board:
+            line=staticmethod(lines.append)
+        agent_result(Board(),p,preview=True)
+        self.assertTrue(any('2곳' in line for line in lines),lines)
+        self.assertEqual(p['document_matches'],2)
+        self.assertEqual(p['steps'][0]['matches'],2)
+
+    def test_gate_duplicate_document_requires_exact_bulk_consent(self):
+        p=self.duplicate_title_plan()
+        original=self.source.read_bytes()
+        ctl=self.ctl()
+        with self.assertRaises(ValueError):
+            ctl.run(p['id'],p['approval'])
+        with self.assertRaises(ValueError):
+            ctl.run(p['id'],p['approval'],all_matches=1)
+        self.assertFalse(ctl.status(p['id'])['consumed'])
+        result=ctl.run(p['id'],p['approval'],all_matches=2)
+        self.assertEqual(result['verification']['verified_matches'],2)
+        self.assertEqual(self.source.read_bytes(),original)
+
     def test_select_and_execute_two_real_mcp_tools_once(self):
         c=self.ctl()
         p=self.create([{'tool':'mcp.builtin.text.stats','arguments':{'text':'한글 test'}},

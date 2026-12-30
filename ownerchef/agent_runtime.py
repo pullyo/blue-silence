@@ -237,6 +237,13 @@ class AgentController:
             self.db.execute("UPDATE agent_steps SET status='BLOCKED' WHERE job=? AND status='RUNNING'",(job,))
         return self.status(job)
 
+    @staticmethod
+    def _bulk_count(plan):
+        document=plan['document_plan']
+        if document and any(change['matches']>1 for change in document['changes']):
+            return document['matches']
+        return None
+
     def _result(self,job,row,plan):
         result={'id':job,'status':row['status'],'reason':row['reason'],'request':plan['request'],
                 'source':plan['source'],'source_sha256':plan['source_sha256'],'output':plan['output'],'skill':plan['skill'],
@@ -244,11 +251,18 @@ class AgentController:
                 'consumed':row['consumed_at'] is not None,'plan_sha256':row['plan_sha256'],
                 'document_job':row['document_job'],'lineage':plan.get('lineage'),'verification':mcp._decode(row['verification']) if row['verification'] else None,
                 'steps':[],'execution_authority':False,'os_sandbox_verified':False}
+        document=plan['document_plan']
+        if document:
+            result['document_matches']=document['matches']
+            result['required_all_matches']=self._bulk_count(plan)
+            counts={change['before']:change['matches'] for change in document['changes']}
         for s in self._steps(job):
             c=plan['calls'][s['ordinal']]
             result['steps'].append({'id':'call-'+str(s['ordinal']+1),'tool':c['tool'],'arguments':c['arguments'],
                                     'binding':c['binding'],'status':s['status'],'child_id':s['child_id'],
                                     'receipt':mcp._decode(s['receipt']) if s['receipt'] else None})
+            if document and c['tool']=='document.replace':
+                result['steps'][-1]['matches']=counts[c['arguments']['before']]
         return result
 
     def status(self,job):
@@ -434,13 +448,18 @@ class AgentController:
         state.pop('approval',None)
         self.progress('agent_state',(phase,state))
 
-    def run(self,job,approval,*,trusted=False):
+    def run(self,job,approval,*,trusted=False,all_matches=None):
         row=self._row(job)
         if (row['status']!='WAITING_APPROVAL' or row['consumed_at'] is not None or
             not isinstance(approval,str) or not re.fullmatch(r'[0-9a-f]{64}',approval) or not hmac.compare_digest(row['approval'],approval) or time.time()>=row['expires_at']):
             raise ValueError('agent approval missing, expired, mismatched or consumed')
         plan=mcp._decode(row['plan'])
         if doc.digest(doc.canonical(plan))!=row['plan_sha256']: raise ValueError('PLAN_MISMATCH')
+        required=self._bulk_count(plan)
+        if required is not None and (type(all_matches) is not int or all_matches!=required):
+            raise ValueError(f'동일한 문구가 여러 곳에 있습니다. 전체 {required}곳을 변경하려면 --all-matches {required} 옵션이 필요합니다.')
+        if required is None and all_matches is not None:
+            raise ValueError('이 작업에는 일괄 변경 승인이 필요하지 않습니다.')
         steps=self._steps(job)
         if [s['ordinal'] for s in steps]!=list(range(len(plan['calls']))) or any(s['status']!='QUEUED' for s in steps):
             return self._block(job,'PLAN_MISMATCH')
@@ -547,6 +566,8 @@ def configure(parser):
         p.add_argument('--output-dir',type=Path); p.add_argument('--mcp-config',type=Path)
         p.add_argument('--trust-local-server',action='store_true')
     p=sub.add_parser('run'); p.add_argument('id'); p.add_argument('--approval',required=True)
+    p.add_argument('--all-matches',type=int,metavar='N',
+                   help='approve all N document edits when the same text occurs more than once')
     p.add_argument('--trust-local-server',action='store_true')
     sub.add_parser('status').add_argument('id'); sub.add_parser('cancel').add_argument('id')
 
@@ -569,6 +590,7 @@ def cli(args):
     with locked(root),connect(root) as db:
         ctl=AgentController(db,root)
         if args.agent_action in {'plan','next'}: return ctl.persist(plan)
-        if args.agent_action=='run': return ctl.run(args.id,args.approval,trusted=args.trust_local_server)
+        if args.agent_action=='run': return ctl.run(args.id,args.approval,trusted=args.trust_local_server,
+                                                   all_matches=args.all_matches)
         if args.agent_action=='cancel': return ctl.cancel(args.id)
         return ctl.status(args.id)
