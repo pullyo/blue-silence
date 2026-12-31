@@ -72,7 +72,7 @@ blusil models status
 
 This registers the selected ID even if unavailable; status is not a live login
 or provider check. A role has one pending connection at a time. Registration
-replaces that role's previous pending connection, not its active model. Saku's
+replaces that role's previous pending connection, not its active model. Legacy chat's
 chat role, automatic routing and network defaults are unchanged. Legacy loopback
 pending rows are supported separately.
 

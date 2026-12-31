@@ -321,8 +321,17 @@ class LocalAnswerTests(unittest.TestCase):
         for model in ('','space name','\n','\x1b'):
             with self.subTest(model=model),self.assertRaises(ValueError):
                 model_transport.LoopbackProfile('code',8000,model)
-        with self.assertRaises(ValueError): model_transport.LoopbackProfile('chat',8000,'fixture')
+        with self.assertRaises(ValueError): model_transport.LoopbackProfile('invalid',8000,'fixture')
         self.assertEqual(model_transport.LoopbackProfile('document',8000,'fixture').endpoint,'http://127.0.0.1:8000')
+
+    def test_explicit_chat_answer_preserves_disabled_active_chat(self):
+        self.install(self.server(),role='chat')
+        result=self.answer(role='chat')
+        self.assertEqual(result['status'],'COMPLETED_ANSWER')
+        self.assertFalse(result['execution_authority'])
+        self.assertEqual(result['text'],self.text)
+        self.assertEqual(setup.load_settings(self.state)['models']['chat'],{'backend':'disabled'})
+        self.assertEqual([c['path'] for c in self.calls],['/v1/models','/v1/chat/completions'])
 
     def test_partial_or_invalid_usage_is_unknown_not_invented(self):
         for usage in ({'prompt_tokens':4}, {'prompt_tokens':4,'completion_tokens':3,'total_tokens':9},

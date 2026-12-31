@@ -14,7 +14,7 @@ import threading
 import time
 
 from . import setup_wizard as setup
-from . import anthropic_transport, model_transport
+from . import anthropic_transport, model_transport, codex_sol
 from .model_transport import MODEL_ID as MODEL_ID, valid_model_id, valid_port
 
 MAX_RESPONSE = 65536
@@ -124,9 +124,10 @@ def _probe_codex(executable, *, sol):
 def _profile(role, row, *, probe):
     backend = row["backend"]
     result = {"backend": backend, "adapter": "PENDING", "availability": "UNVERIFIED",
-              "authentication": "NOT_APPLICABLE", "connection": "UNVERIFIED", "generation_verified": False}
+              "authentication": "NOT_APPLICABLE", "connection": "UNVERIFIED", "generation_verified": False,
+              "model_support": "UNVERIFIED", "execution_verified": False}
     if backend == "disabled":
-        return result | {"adapter": "NONE", "availability": "DISABLED"}
+        return result | {"adapter": "NONE", "availability": "DISABLED", "model_support": "NOT_APPLICABLE"}
     if backend == "local":
         result["adapter"] = "BUILTIN"
         try:
@@ -155,7 +156,11 @@ def _profile(role, row, *, probe):
         result["availability"] = _configured_cli(row, command)
         result["authentication"] = "UNVERIFIED"
         if backend == "codex-sol":
-            result["model"] = "gpt-6.2-sol"
+            result["model"] = row.get("model",codex_sol.MODEL)
+            result["model_support"] = "ADAPTER_SUPPORTED_ACCOUNT_UNVERIFIED"
+            result["capability"] = "SCOPED_PROJECT_PROPOSAL_AND_REVIEW"
+        else:
+            result["model_support"] = "ADAPTER_NOT_IMPLEMENTED"
         if probe and result["availability"] == "INSTALLED":
             if command == "codex":
                 result["authentication"] = _probe_codex(row["executable"], sol=backend == "codex-sol")
@@ -176,9 +181,10 @@ def _profile(role, row, *, probe):
         return result | {"adapter":"ANSWER_ONLY", "model":profile.model,
                          "availability":"CONFIGURED_ONLY", "endpoint":profile.endpoint,
                          "authentication":"UNVERIFIED", "credential_env":profile.credential_env,
-                         "probe_supported":False}
+                         "probe_supported":False, "model_support":"ANSWER_ADAPTER_ACCOUNT_UNVERIFIED"}
     if backend == "local-endpoint":
         result["model"] = row["model"]
+        result["adapter"] = "ANSWER_AND_SCOPED_PROPOSAL" if role=="code" else "ANSWER_ONLY"
         result["endpoint"] = f'http://127.0.0.1:{row["port"]}'
         if probe:
             observation = discover_local(row["port"])
@@ -186,6 +192,7 @@ def _profile(role, row, *, probe):
             if observation["status"] == "CONNECTED":
                 result["connection"] = ("LOCAL_CONNECTED" if row["model"] in observation["models"]
                                         else "MODEL_NOT_FOUND")
+                result["model_support"] = "ADVERTISED_GENERATION_UNVERIFIED" if row["model"] in observation["models"] else "MODEL_NOT_FOUND"
             elif observation["status"] == "AUTH_REQUIRED":
                 result["authentication"] = "AUTH_REQUIRED"
         return result
@@ -194,18 +201,50 @@ def _profile(role, row, *, probe):
 
 def status(state, *, probe=False):
     cfg = setup.load_settings(state)
+    supported={"codex-sol":[codex_sol.MODEL]}
     if cfg is None:
-        return {"status": "NOT_CONFIGURED", "profiles": {}, "pending_profiles": {}, "execution_authority": False}
-    return {"status": "CONFIGURED", "probe": probe, "execution_authority": False,
+        return {"supported_models":supported,"status": "NOT_CONFIGURED", "profiles": {}, "pending_profiles": {}, "execution_authority": False}
+    return {"supported_models":supported,"status": "CONFIGURED", "probe": probe, "execution_authority": False,
             "network_enabled": False, "automatic_api_fallback": False,
             "profiles": {role: _profile(role, cfg["models"][role], probe=probe) for role in setup.ROLES},
             "pending_profiles": {role: _profile(role, row, probe=probe)
                                  for role, row in cfg.get("pending_connections", {}).items()}}
 
 
+def require_codex_profile(state):
+    cfg=setup.load_settings(state)
+    row=cfg["models"]["code"] if cfg else {}
+    if row.get("backend")!="codex-sol" or row.get("model",codex_sol.MODEL)!=codex_sol.MODEL:
+        raise ValueError("CODEX_PROFILE_REQUIRED: register supported model explicitly; no fallback")
+    if _configured_cli(row,"codex")!="INSTALLED":
+        raise ValueError("CODEX_EXECUTABLE_UNVERIFIED: reconnect exact installed CLI")
+    return row["executable"]
+
+
+def connect_codex(state, executable, model, *, activate=False):
+    if model!=codex_sol.MODEL:
+        raise ValueError("Unsupported Codex model; other coding models are not yet supported")
+    row={"backend":"codex-sol","executable":setup._plain(executable,4096),"model":model}
+    if _configured_cli(row,"codex")!="INSTALLED":
+        raise ValueError("Choose the absolute executable matching installed Codex on PATH")
+    cfg=setup.load_settings(state)
+    if cfg is None:
+        raise ValueError("Run blusil setup before selecting a code profile")
+    row["executable"]=str(Path(executable).resolve(strict=True))
+    report={"status":"PREVIEW","role":"code","model":model,"executable":row["executable"],
+            "previous_backend":cfg["models"]["code"]["backend"],"authentication":"UNVERIFIED",
+            "model_support":"ADAPTER_SUPPORTED_ACCOUNT_UNVERIFIED","generation_verified":False,
+            "execution_verified":False,"execution_authority":False,"automatic_api_fallback":False}
+    if activate:
+        if _configured_cli(row,"codex")!="INSTALLED":raise ValueError("Executable changed")
+        setup.save_settings(state,cfg|{"models":cfg["models"]|{"code":row}},expected=cfg)
+        report["status"]="CONFIGURED"
+    return report
+
+
 def connect_local(state, role, port, model):
-    if role not in ("code", "document", "reasoning"):
-        raise ValueError("Only specialist roles can register a loopback connection; Saku remains the conversation model.")
+    if role not in setup.ROLES:
+        raise ValueError("Unsupported loopback connection role.")
     port, model = valid_port(port), valid_model_id(model)
     cfg = setup.load_settings(state)
     if cfg is None:
@@ -323,8 +362,8 @@ def test_local(state, role):
 
 def answer_local(state, role, request, *, confirm):
     """Use a pending loopback specialist only for this explicit answer request."""
-    if role not in ("code", "document", "reasoning"):
-        raise ValueError("Only specialist roles can use a loopback answer.")
+    if role not in setup.ROLES:
+        raise ValueError("Unsupported loopback answer role.")
     cfg = setup.load_settings(state)
     if cfg is None or role not in cfg.get("pending_connections", {}):
         raise ValueError("Register a pending local endpoint before requesting an answer.")
@@ -467,7 +506,7 @@ def configure(parser):
     discovery.add_argument("--port", type=int, required=True)
     smoke = actions.add_parser("test-local", help="explicitly send one synthetic generation check to a registered pending specialist")
     smoke.add_argument("role")
-    answer = actions.add_parser("answer-local", help="answer-only text from a pending local specialist after exact transfer consent")
+    answer = actions.add_parser("answer-local", help="answer-only text from a pending local profile after exact transfer consent")
     answer.add_argument("role")
     answer.add_argument("--request", required=True)
     external = actions.add_parser("answer-anthropic", help="one external Anthropic text answer after exact consent")
@@ -476,7 +515,11 @@ def configure(parser):
     anthro = actions.add_parser("connect-anthropic", help="register a pending Anthropic model offline without changing the active specialist")
     anthro.add_argument("role")
     anthro.add_argument("--model", required=True)
-    connection = actions.add_parser("connect-local", help="save a pending loopback connection without replacing the active specialist")
+    codex = actions.add_parser("connect-codex", help="preview or explicitly activate supported Codex code profile (no network)")
+    codex.add_argument("--executable", required=True)
+    codex.add_argument("--model", required=True)
+    codex.add_argument("--activate", action="store_true", help="replace active code profile only; no execution consent")
+    connection = actions.add_parser("connect-local", help="save a pending loopback connection without replacing the active profile")
     connection.add_argument("role")
     connection.add_argument("--port", type=int, required=True)
     connection.add_argument("--model", required=True)
@@ -495,6 +538,8 @@ def cli(args):
         return connect_anthropic(args.state,args.role,args.model)
     if args.model_action == "answer-anthropic":
         return answer_anthropic(args.state,args.role,args.request,confirm=_confirm_anthropic_answer)
+    if args.model_action == "connect-codex":
+        return connect_codex(args.state,args.executable,args.model,activate=args.activate)
     if args.model_action == "connect-local":
         return connect_local(args.state, args.role, args.port, args.model)
     raise ValueError("Unknown model connection command")

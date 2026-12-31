@@ -51,8 +51,10 @@ def main(*, default_state=".owner-chef-state"):
     sub.add_parser("ui", help="open the human-readable terminal board").add_argument("spec",nargs="?")
     sub.add_parser("shell", help="open the interactive Blue Silence console")
     setup=sub.add_parser("setup",help="initial model and project setup wizard")
-    setup.add_argument("--show",action="store_true",help="read settings without changing them")
-    chat=sub.add_parser("chat",help="talk to the configured local conversation model")
+    setup_mode=setup.add_mutually_exclusive_group()
+    setup_mode.add_argument("--show",action="store_true",help="read settings without changing them")
+    setup_mode.add_argument("--advanced",action="store_true",help="configure optional specialist models and permissions")
+    chat=sub.add_parser("chat",help="existing legacy local conversation profile; generic local chat: models answer-local chat")
     chat.add_argument("--request",required=True)
     sub.add_parser("split", help="open a split console with local video").add_argument("--video")
     full = sub.add_parser("video", help="play the local video alone in the whole terminal")
@@ -94,7 +96,11 @@ def main(*, default_state=".owner-chef-state"):
             elif args.show:
                 print(json.dumps(setup_wizard.show(args.state),ensure_ascii=False,indent=2))
             else:
-                setup_wizard.run_wizard(args.state,choose_language=True)
+                if args.advanced:
+                    setup_wizard.run_wizard(args.state,choose_language=True,generic_setup=True)
+                else:
+                    from .quick_setup import run
+                    run(args.state)
             return 0
         except (ValueError,OSError) as exc:
             print(json.dumps({"error":str(exc)},ensure_ascii=False),file=sys.stderr)
@@ -184,7 +190,8 @@ def main(*, default_state=".owner-chef-state"):
             if terminal_default:
                 from . import setup_wizard
                 if setup_wizard.load_settings(args.state) is None:
-                    result=setup_wizard.run_wizard(args.state,choose_language=True)
+                    from .quick_setup import run
+                    result=run(args.state)
                     if result['status']!='SAVED':return 0
             return console.main(args.state)
         except (ValueError,OSError) as exc:

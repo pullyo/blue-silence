@@ -109,7 +109,12 @@ class SetupView:
             self.say('\x1b[?1049l')
 
     def header(self,*,menu=False):
-        self.line('◆  BLUE SILENCE  /  SETUP',tone=self.BLUE)
+        if self.color and self.width>=76 and self.height>=22:
+            from .startup import brand_rows
+            for row in brand_rows(self.width):self._emit(row)
+            self.line('SETUP',tone=self.BLUE)
+        else:
+            self.line('BLUE SILENCE / v0.1 / SETUP',tone=self.BLUE)
         self.line(self.tr('↑↓ 선택  ·  Enter 확인  ·  Esc 취소' if menu else 'Enter 기본값  ·  quit 취소'),tone=self.DIM)
 
     def stage(self,n,title,*,menu=False):
@@ -209,7 +214,7 @@ class SetupView:
         if backend=='local':
             mark='◆';name=Path(row['model']).name;tag='선택됨';tone=self.CYAN
         elif backend=='codex-sol':
-            mark='◆';name='Codex Sol (gpt-6.2-sol)';tag='';tone=self.AMBER
+            mark='◆';name='Codex · GPT-6.2 Sol · medium';tag='';tone=self.AMBER
         elif backend=='disabled':
             mark='○';name='사용 안 함';tag='';tone=self.DIM
         else:

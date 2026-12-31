@@ -121,27 +121,21 @@ or `/setup`, choose English (default), Korean, Japanese, Traditional Chinese (Ta
 Spanish, French or Brazilian Portuguese before the nine setup pages. This
 preference is included in the final confirmed settings; existing older files
 without a language remain Korean. Explicit `./blusil shell` bypasses automatic
-onboarding. Language support currently covers setup and the startup home screen. The wizard finds models next
-to the existing MLX configuration, recommends an installed Saku 4-bit model
-for chat and the previously configured model for specialist roles, and also
-accepts explicit model paths. The conversation role accepts only Saku release
-folders (or disabled); the known Saku vision helper is excluded. No specialist
-model is substituted when Saku is absent. Folder names and file presence are
-not proof of provenance or runtime compatibility.
+onboarding. The quick route offers Codex project work, mock demo, or advanced setup after language selection. No local model or Python path is required. Local discovery only occurs in advanced setup on the selected folder. Existing legacy local conversation profiles can be kept or disabled; generic conversation uses the separate explicit loopback answer-only route and is not an automatic intent classifier.
 Interactive terminals display nine separate pages and restore the prior terminal
 screen on save, cancellation or error; redirected streams remain append-only.
 Model and permission menus support arrow navigation, scrolling, and Escape to
 cancel. Final saving still requires a separately typed YES.
 A confirmed setup saves a local owner-only settings file in the selected state;
 re-running setup changes the settings only after confirmation. `setup --show`
-reads them without running a model. The configured ordinary console uses a
-bounded Saku classifier with eight exact categories. It separates conversation
+reads them without running a model. Only the explicitly configured legacy local conversation uses a
+bounded classifier with eight exact categories. It separates conversation
 and text-only specialist answers from explicit project, document and registered
 tool tasks. A category has no execution authority: user-selected source paths,
 exact-call approvals and independent receipts still govern execution. Ambiguous
 requests are clarified. Explicit `/agent` and project sessions remain available.
-The installed macOS oMLX CLI is used only through a temporary authenticated
-loopback server for Saku. Per-request grammar and a separate output check apply
+The optional installed macOS oMLX CLI is used only through a temporary authenticated
+loopback server for an existing explicitly configured legacy local conversation profile. Per-request grammar and a separate output check apply
 the selected locale's script constraints; explicit prohibited Korean Han output
 requests receive deterministic refusals without loading a different model.
 The owned session closes before a specialist loads or at console exit. No

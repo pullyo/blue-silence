@@ -112,11 +112,12 @@ class LogoTests(unittest.TestCase):
                 self.assertNotIn(b"\x1b[18A",output)
                 self.assertNotIn(b"\x1b[21A",output)
 
-    def test_default_apple_terminal_uses_natural_request_first_and_explicit_demo(self):
+    def test_default_apple_terminal_explains_optional_chat_and_explicit_demo(self):
         output = start_pty(banner="", commands=b"/demo\n/inspect\n/exit\n")
         startup = output.split("blusil ❯".encode(), 1)[0]
         self.assertIn(b"BLUE SILENCE", startup)
-        self.assertIn("자연어".encode(), startup)
+        self.assertIn("자연어 대화는 선택 사항".encode(), startup)
+        self.assertIn(b"/help", startup)
         self.assertIn(b"/demo",startup)
         self.assertIn("세션".encode(), startup)
         self.assertIn("시작하기".encode(), startup)

@@ -23,6 +23,8 @@ MAX_SPLASH_BYTES = 128 * 1024
 COMMANDS = {
     "/setup": ("", "모델·작업 공간 간편 설정", 0, 0),
     "/demo": ("", "새 모의 데모", 0, 0),
+    "/work": ("", "설정된 프로젝트 작업 세션", 0, 0),
+    "/back": ("", "프로젝트 작업 세션에서 나가기", 0, 0),
     "/start": (" <경로>", "작업 카드 JSON 열기", 1, 1),
     "/status": (" [작업 ID]", "작업 현황", 0, 1),
     "/inspect": (" [작업 ID]", "변경 파일과 검수 기록", 0, 1),
@@ -69,7 +71,7 @@ class ConsoleBoard(ui.Board):
         from .setup_wizard import local_config_for
         from .saku_locale import SakuSession
         config=local_config_for(state,'chat')
-        if config is None:raise ValueError('사쿠를 먼저 설정해 주세요: /setup')
+        if config is None:raise ValueError('No legacy conversation profile configured. Use /setup or /help.')
         if getattr(self,'_saku_session',None) is None or self._saku_config!=config:
             self.close_saku()
             self._saku_session=SakuSession(config)
@@ -135,16 +137,19 @@ class ConsoleBoard(ui.Board):
         from .visual.setup_language import translate
         t=lambda text: translate(getattr(self,'language','ko'),text)
         title = self.paint("BLUE SILENCE", "1;37") + "  " + self.paint("v0.1", "2")
+        state,cfg,project=getattr(self,"startup_context",(None,None,None))
+        natural=bool(project or (cfg or {}).get("models",{}).get("chat",{}).get("backend")=="local")
+        guidance=t("자연어로 작업을 요청하세요.") if natural else t("/work · 프로젝트 선택")
         if width < 52:
             self.line("  " + title)
-            self.line("  "+t("자연어로 작업을 요청하세요."))
+            self.line("  "+guidance)
             self.line("  /demo "+t("모의 실행")+" · /help")
             self.line(t("  /status 작업  /inspect 검수"))
             return
         for mark, label in (
             ("●──┐   ", title),
             ("   ├─◆ ", t("병렬 작업 → 독립 검수")),
-            ("●──┘   ", t("자연어로 작업을 요청하세요.")),
+            ("●──┘   ", guidance),
         ):
             self.line("  " + self.paint(mark, "96") + "  " + label)
         self.line()
@@ -203,7 +208,7 @@ class ConsoleBoard(ui.Board):
         return line
 
     def read_command(self, first):
-        prompt = "  blusil ❯ "
+        prompt = "  blusil work ❯ " if getattr(self,"work_mode",False) else "  blusil ❯ "
         while self.deferred_inputs:
             kind, text = self.deferred_inputs.popleft()
             if kind == "command":
@@ -531,8 +536,127 @@ def agent_request(board, state, request, *, source=None, output=None, parent_id=
         board.line("  ! "+ui.visible(str(exc)))
 
 
-def project_plan_review(board,state,root,output,result,*,sol=False,executable=None):
+class CodexBinding:
+    """Keep the configuration selected before preview bound through consent."""
+    def __init__(self,state,cfg):
+        from .codex_sol import MODEL
+        self.cfg=cfg
+        row=(cfg or {}).get('models',{}).get('code',{})
+        if row.get('backend')!='codex-sol' or row.get('model',MODEL)!=MODEL:
+            raise ValueError('CODEX_PROFILE_REQUIRED: register supported model explicitly; no fallback')
+        self.executable=row['executable']
+        self.model=MODEL
+        self.check(state)
+
+    def check(self,state,*,installed=False):
+        from . import model_connections, setup_wizard
+        if setup_wizard.load_settings(state)!=self.cfg:
+            raise ValueError('STALE_CODEX_PROFILE: settings changed; repeat the scope review.')
+        if installed:
+            # Stage3 exposes this stricter shared helper. The standalone Stage2
+            # code validates the identical fixed model and exact PATH without
+            # running any executable; never fall back if the helper rejects.
+            require=getattr(model_connections,'require_codex_profile',None)
+            if require is None:
+                if model_connections._configured_cli(self.cfg['models']['code'],'codex')!='INSTALLED':
+                    raise ValueError('CODEX_EXECUTABLE_UNVERIFIED: reconnect exact installed CLI')
+                executable=self.executable
+            else:
+                executable=require(state)
+            if executable!=self.executable or setup_wizard.load_settings(state)!=self.cfg:
+                raise ValueError('STALE_CODEX_PROFILE: settings changed; repeat the scope review.')
+        return self.executable
+
+
+_PROFILE_UNSET=object()
+
+
+class WorkSession:
+    """Bind a voluntarily selected workspace and active code profile to goals.
+
+    This is a console route, not execution authority or a new model adapter.
+    """
+    def __init__(self,state):
+        from . import setup_wizard
+        self.cfg=setup_wizard.load_settings(state)
+        if not self.cfg or not self.cfg.get('workspace'):
+            raise ValueError('No configured workspace. Use /work to select source and output.')
+        self.row=self.cfg['models']['code']
+        self.backend=self.row['backend']
+        if self.backend not in ('codex-sol','local'):
+            raise ValueError('No active supported code profile. Use /setup; pending answer profiles do not authorize project work.')
+        try:workspace=setup_wizard.workspace_for(state)
+        except RuntimeError as exc:raise ValueError("Invalid workspace path.") from exc
+        if workspace is None:
+            raise ValueError('No configured workspace. Use /setup.')
+        self.root,self.output=workspace
+        self.check(state)
+
+    def check(self,state):
+        from . import setup_wizard
+        from .model_connections import _configured_cli
+        if setup_wizard.load_settings(state)!=self.cfg:
+            raise ValueError('STALE_WORK_PROFILE: settings changed; select /work again.')
+        w=self.cfg['workspace']
+        try:observed=(Path(w['root']).resolve(strict=True),Path(w['output']).resolve(strict=True))
+        except RuntimeError as exc:raise ValueError('STALE_WORKSPACE: invalid path.') from exc
+        if (observed!=(self.root,self.output)
+                or not self.root.is_dir() or not self.output.is_dir()
+                or self.root==self.output or self.root in self.output.parents):
+            raise ValueError('STALE_WORKSPACE: workspace changed; select /work again.')
+        if self.backend=='codex-sol':
+            if _configured_cli(self.row,'codex')!='INSTALLED':
+                raise ValueError('Configured Codex executable not found on PATH; use /setup.')
+        else:
+            setup_wizard._local_profile(self.row,'code')
+
+    @property
+    def label(self):
+        return ('Codex Sol ('+self.row.get('model','gpt-6.2-sol')+')'
+                if self.backend=='codex-sol' else 'Local MLX · '+Path(self.row['model']).name)
+
+    def infer(self,state,payload):
+        # Never use a legacy fallback or a newly selected profile after consent.
+        from . import setup_wizard
+        from .agent_runtime import infer_local
+        self.check(state)
+        if self.backend!='local':raise ValueError('Wrong work profile.')
+        return infer_local(payload,config=setup_wizard._local_profile(self.row,'code'))
+
+    def describe(self,board):
+        ko=board.language=='ko'
+        board.line(('  원본: ' if ko else '  Source: ')+ui.visible(str(self.root)))
+        board.line(('  사본: ' if ko else '  Copy output: ')+ui.visible(str(self.output)))
+        board.line(('  코딩 모델: ' if ko else '  Code model: ')+ui.visible(self.label))
+
+    def goal(self,board,state,request):
+        from .agent_runtime import _valid_request
+        _valid_request(request)
+        self.check(state)
+        self.describe(board)
+        ko=board.language=='ko'
+        board.line(('  요청: ' if ko else '  Goal: ')+ui.visible(request))
+        prompt=('  이 요청의 작업 범위 검토를 시작할까요? YES (전송·수정·테스트 별도 승인): ' if ko else
+                '  Review scope for this goal? Type YES (transfer, copy and tests need separate approval): ')
+        if self.backend=='local':
+            prompt=('  위 로컬 모델에 제한된 코드와 요청을 전달해 계획할까요? YES (수정·테스트 별도 승인): ' if ko else
+                    '  Send bounded project context and goal to this local model? Type YES (copy/test approval separate): ')
+        if board._read_prompt(prompt)!='YES':
+            board.line('  요청 취소 · 실행하지 않았습니다.' if ko else '  Goal cancelled; nothing dispatched.')
+            return
+        self.check(state)
+        project_goal(board,state,self.root,self.output,request,work=self)
+
+
+def project_plan_review(board,state,root,output,result,*,sol=False,executable=None,work=None,codex_binding=None):
     """Scope review precedes exact edit review; neither grants test authority."""
+    if work:work.check(state)
+    if sol:
+        from .setup_wizard import load_settings
+        codex_binding=codex_binding or CodexBinding(state,work.cfg if work else load_settings(state))
+        if executable is not None and executable!=codex_binding.executable:
+            raise ValueError('STALE_CODEX_PROFILE: executable changed.')
+        executable=codex_binding.check(state)
     if result["status"]=="CLARIFY":
         board.line("  추가 확인: "+ui.visible(result["question"]))
         return
@@ -563,37 +687,53 @@ def project_plan_review(board,state,root,output,result,*,sol=False,executable=No
         if any(card["depends_on"] for card in result["cards"]):
             board.line("  CODEX_DEPENDENCY_DEFERRED · 선행 관계가 있는 파일은 한 번에 하나씩 요청하세요.")
             return
-        independent=(len(paths)==2 and
-                     board._read_prompt("  두 변경이 서로 독립적이며 병렬 실행을 원하면 YES (Enter=순차): ")=="YES")
+        independence_prompt=("  Both changes independent and parallel execution desired? YES (Enter=sequential): "
+                             if work and board.language!='ko' else
+                             "  두 변경이 서로 독립적이며 병렬 실행을 원하면 YES (Enter=순차): ")
+        independent=(len(paths)==2 and board._read_prompt(independence_prompt)=="YES")
         from . import project_work
         from .store import state_root,locked,connect
+        if work:work.check(state)
         state_dir=state_root(state)
         with locked(state_dir),connect(state_dir) as db:
+            codex_binding.check(state)
+            if work:work.check(state)
             plan=project_work.parallel_plan(db,root,output,paths,result["goal"],
                                             snapshot=result["snapshot_sha256"],independent=independent,
-                                            executable=executable,confirm=lambda packets: _sol_consent(board,packets))
-        project_review(board,state,plan)
+                                            executable=executable,confirm=lambda packets: _sol_consent(board,packets,work=work,state=state,codex_binding=codex_binding))
+        project_review(board,state,plan,**({"work":work} if work else {}))
         return
     board.line("  승인해도 아직 원본 수정이나 테스트를 실행하지 않아요.")
-    if board._read_prompt("  이 파일 범위에서 정확한 수정안을 만들려면 YES: ")!="YES":
+    scope_prompt=("  Generate exact edits in the shown file scope? Type YES: " if work and board.language!='ko' else
+                  "  이 파일 범위에서 정확한 수정안을 만들려면 YES: ")
+    if board._read_prompt(scope_prompt)!="YES":
         board.line("  작업 계획만 표시했어요. 실행하지 않았습니다.")
         return
     from . import project_work
     from .store import state_root,locked,connect
+    if work:work.check(state)
     state_dir=state_root(state)
     with locked(state_dir),connect(state_dir) as db:
         from .setup_wizard import infer_for
         plan=project_work.create(db,root,output,result["proposed_write_scope"],
                                  result["goal"],snapshot=result["snapshot_sha256"],skill_binding=result.get("skill"),
-                                 infer=infer_for(state,"code"))
-    project_review(board,state,plan)
+                                 infer=(lambda payload:work.infer(state,payload)) if work else infer_for(state,"code"))
+    project_review(board,state,plan,**({"work":work} if work else {}))
 
 
-def _sol_consent(board,packets):
+def _sol_consent(board,packets,*,work=None,state=None,codex_binding=None):
     from .project_sol import consent_lines
+    if work:work.check(state)
+    if codex_binding:codex_binding.check(state,installed=True)
     for line in consent_lines(packets):
         board.line(line)
-    return board._read_prompt("  이 요청의 OpenAI 전송을 승인하려면 YES: ")
+    prompt=("  Authorize this exact OpenAI transfer? Type YES: " if work and board.language!='ko' else
+            "  이 요청의 OpenAI 전송을 승인하려면 YES: ")
+    answer=board._read_prompt(prompt)
+    if answer=="YES":
+        if work:work.check(state)
+        if codex_binding:codex_binding.check(state,installed=True)
+    return answer
 
 
 def _show_sol(board,proof):
@@ -613,17 +753,22 @@ def _show_sol(board,proof):
                    +ui.visible((review["receipt"] or {}).get("thread_id") or "—"))
 
 
-def _project_repair_plan(db,state,board,job,paths,request):
+def _project_repair_plan(db,state,board,job,paths,request,*,work=None,expected_cfg=_PROFILE_UNSET):
     from . import project_work
-    from .setup_wizard import codex_sol_for,infer_for
-    executable=codex_sol_for(state)
-    if executable:
-        return project_work.repair_plan(db,job,paths,request,executable=executable,
-                                        confirm=lambda packets: _sol_consent(board,packets))
-    return project_work.repair_plan(db,job,paths,request,infer=infer_for(state,"code"))
+    from .setup_wizard import infer_for,load_settings
+    if work:work.check(state)
+    cfg=load_settings(state)
+    if (work and cfg!=work.cfg) or (expected_cfg is not _PROFILE_UNSET and cfg!=expected_cfg):
+        raise ValueError('STALE_WORK_PROFILE: settings changed; repeat repair review.')
+    row=(cfg or {}).get('models',{}).get('code',{})
+    if row.get('backend')=='codex-sol':
+        binding=CodexBinding(state,cfg)
+        return project_work.repair_plan(db,job,paths,request,executable=binding.executable,
+                                        confirm=lambda packets:_sol_consent(board,packets,work=work,state=state,codex_binding=binding))
+    return project_work.repair_plan(db,job,paths,request,infer=(lambda payload:work.infer(state,payload)) if work else infer_for(state,"code"))
 
 
-def project_review(board,state,result):
+def project_review(board,state,result,*,work=None):
     """Safe review boundaries: pause without approving, resume with a new token."""
     from . import project_work
     from .store import state_root,locked,connect
@@ -631,7 +776,7 @@ def project_review(board,state,result):
         board.line("  추가 확인: "+ui.visible(result["question"]))
         return
     if result["status"]=="CANCELLED" and "id" not in result:
-        board.line("  전송을 취소했어요.")
+        board.line("  Transfer cancelled." if work and board.language!='ko' else "  전송을 취소했어요.")
         return
     root=state_root(state,create=False)
     job=result["id"]
@@ -641,6 +786,7 @@ def project_review(board,state,result):
     while result["status"] in {"WAITING_APPROVAL","VERIFIED_COPY"}:
         from .setup_wizard import require_project_execution
         try:
+            if work:work.check(state)
             require_project_execution(state)
         except ValueError as exc:
             board.line("  ! "+ui.visible(str(exc)))
@@ -660,7 +806,9 @@ def project_review(board,state,result):
                 board.line("    - "+ui.visible(c["before"]))
                 board.line("    + "+ui.visible(c["after"]))
             board.line(f"  출력: {ui.visible(plan['output'])} · 추적 파일 사본")
-            answer=board._read_prompt("  수정 사본을 만들려면 YES (잠깐만 / 취소): ")
+            prompt=("  Create the reviewed copy? Type YES (other input pauses; NO cancels): " if work and board.language!='ko' else
+                    "  수정 사본을 만들려면 YES (잠깐만 / 취소): ")
+            answer=board._read_prompt(prompt)
             action=project_work.run
             token=result["approval"]
             kwargs={}
@@ -669,13 +817,16 @@ def project_review(board,state,result):
             board.line("  "+ui.visible(result["receipt"]["artifact"]))
             board.line("  테스트: "+ui.visible(" ".join(result["plan"]["test_command"])))
             board.line("  주의: 신뢰하는 프로젝트 코드만 실행하세요. OS 격리는 제공하지 않습니다.")
-            answer=board._read_prompt("  별도 테스트 실행을 승인하려면 YES (잠깐만 / 취소): ")
+            prompt=("  Approve the separate test run? Type YES (other input pauses; NO cancels): " if work and board.language!='ko' else
+                    "  별도 테스트 실행을 승인하려면 YES (잠깐만 / 취소): ")
+            answer=board._read_prompt(prompt)
             action=project_work.test_run
             token=result["test_approval"]
             kwargs={"trusted":True}
         with locked(root),connect(root) as db:
             if answer=="YES":
                 try:
+                    if work:work.check(state)
                     require_project_execution(state)
                 except ValueError as exc:
                     board.line("  ! "+ui.visible(str(exc)))
@@ -699,18 +850,21 @@ def project_review(board,state,result):
         board.line(f"  통과 {proof['passed']}개 · 건너뜀 {proof['skipped']}개 · 실패 {proof['failures']}개 · 오류 {proof['errors']}개 · 종료 코드 {proof['returncode']}")
         board.line("  자세히: /project-status "+ui.visible(job))
         if result["status"]=="TESTS_FAILED" and not result["plan"].get("repair"):
-            project_repair_review(board,state,job)
+            project_repair_review(board,state,job,**({"work":work} if work else {}))
         elif result["status"]=="TESTS_FAILED":
             board.line("  재작업 상한 도달 · 새 작업 계획에서 다시 검토하세요.")
     if result.get("reason"):
         board.line("  ! "+ui.visible(result["reason"]))
 
-def project_repair_review(board,state,job):
+def project_repair_review(board,state,job,*,work=None):
     """Offer one bounded repair without requiring a command or guessing a fault."""
     from . import project_work
     from .store import state_root,locked,connect
     root=state_root(state,create=False)
     try:
+        from .setup_wizard import load_settings
+        expected_cfg=load_settings(state)
+        if work:work.check(state)
         with locked(root),connect(root) as db:
             options=project_work.repair_options(db,job)
     except (ValueError,OSError,KeyError,TypeError) as exc:
@@ -747,9 +901,9 @@ def project_repair_review(board,state,job):
                 current=project_work.repair_options(db,job)
                 if current["evidence"]!=options["evidence"]:
                     raise ValueError("REPAIR_EVIDENCE_CHANGED")
-                repair=_project_repair_plan(db,state,board,job,paths,request)
+                repair=_project_repair_plan(db,state,board,job,paths,request,expected_cfg=expected_cfg,**({"work":work} if work else {}))
             if repair["status"]!="CLARIFY":
-                project_review(board,state,repair)
+                project_review(board,state,repair,**({"work":work} if work else {}))
                 return
             board.line("  추가 확인: "+ui.visible(repair["question"]))
             if attempt:
@@ -765,28 +919,38 @@ def project_repair_review(board,state,job):
         board.line("  재작업 보류: "+ui.visible(str(exc)))
 
 
-def project_resume(board,state,job):
+def project_resume(board,state,job,*,work=None):
     from . import project_work
     from .store import state_root,locked,connect
     root=state_root(state,create=False)
+    if work:work.check(state)
     with locked(root),connect(root) as db:
+        if work:
+            plan=project_work.status(db,job)["plan"]
+            if (plan["root"],plan["output"])!=(str(work.root),str(work.output)):
+                raise ValueError("Work session cannot resume another workspace.")
         result=project_work.resume(db,job)
-    project_review(board,state,result)
+    project_review(board,state,result,**({"work":work} if work else {}))
 
 
-def project_goal(board,state,root,output,request,*,sol=False):
+def project_goal(board,state,root,output,request,*,sol=False,work=None):
     from .project_doma import propose,propose_sol,infer_local
     from .skill_registry import read_catalog
-    from .setup_wizard import codex_sol_for,infer_for
+    from .setup_wizard import load_settings,infer_for
     board.line("  Context Retrieval → Task Planner · 파일과 작업 카드 제안 중")
     try:
-        executable=codex_sol_for(state)
-        if sol or executable:
+        if work:work.check(state)
+        cfg=work.cfg if work else load_settings(state)
+        row=(cfg or {}).get('models',{}).get('code',{})
+        if sol or row.get('backend')=='codex-sol':
+            binding=CodexBinding(state,cfg)
             result=propose_sol(root,request)
-            project_plan_review(board,state,root,output,result,sol=True,executable=executable)
+            project_plan_review(board,state,root,output,result,sol=True,executable=binding.executable,
+                                codex_binding=binding,**({"work":work} if work else {}))
             return
-        result=propose(root,request,registered_skills=read_catalog(state),infer=infer_for(state,"code",fallback=infer_local))
-        project_plan_review(board,state,root,output,result)
+        infer=(lambda payload:work.infer(state,payload)) if work else infer_for(state,"code",fallback=infer_local)
+        result=propose(root,request,registered_skills=read_catalog(state),infer=infer)
+        project_plan_review(board,state,root,output,result,**({"work":work} if work else {}))
     except (ValueError,OSError) as exc:
         board.line("  ! "+ui.visible(str(exc)))
 
@@ -807,18 +971,28 @@ def _ask_path(board,label,*,directory,optional=False):
 
 
 def automatic_request(board,state,request):
-    """Saku proposes a category; no category is an approval or file selection."""
+    """Existing opt-in local conversation may classify; no category grants authority."""
     from .intent_router import classify
     from . import setup_wizard
     from .agent_runtime import _valid_request
     _valid_request(request)
-    from .saku_locale import refusal_for
     config=setup_wizard.load_settings(state)
+    if not config or config.get('models',{}).get('chat',{}).get('backend')!='local':
+        if (config or {}).get('language','ko')=='ko':
+            board.line("  /work에서 설정된 프로젝트를 선택하고 작업하세요. 작업 공간이나 코딩 모델이 없으면 /setup.")
+            board.line("  자연어 대화는 선택 사항입니다. /help, /demo 또는 Codex용 /project-parallel <Git 프로젝트> <출력폴더>를 사용하세요.")
+            board.line("  로컬 대화 답변: blusil models answer-local chat --request TEXT (명시적 연결 필요).")
+        else:
+            board.line("  Use /work to select the configured project; /setup if workspace or code model is missing.")
+            board.line("  Natural-language chat is optional. Use /help, /demo, or /project-parallel <Git project> <output> for Codex.")
+            board.line("  Text-only local model: blusil models answer-local chat --request TEXT (explicit configured endpoint).")
+        return
+    from .saku_locale import refusal_for
     refusal=refusal_for(request,config.get('language','ko') if config else 'ko')
     if refusal is not None:
         board.line("  "+ui.visible(refusal))
         return
-    board.line("  사쿠 · 요청 유형 확인 중")
+    board.line("  Local conversation · classifying request")
     session=board.get_saku(state)
     try:
         intent=classify(request,session.complete)
@@ -826,7 +1000,7 @@ def automatic_request(board,state,request):
         board.close_saku()
         raise
     if intent=='chat':
-        board.line("  사쿠 · 언어별 대화 (도구 실행 없음)")
+        board.line("  Local conversation · answer only, no tools")
         try:result=setup_wizard.chat(state,request,session=session)
         except (ValueError,OSError):
             board.close_saku()
@@ -891,6 +1065,8 @@ def _main(state,board,*,project=None):
     board.startup_context = (state,cfg,project)
     dashboard = board.welcome()
     board.project_paused_id=None
+    work=None
+    board.work_mode=False
     if not dashboard:
         board.line(translate(board.language,"  /setup · 모델과 작업 공간 간편 설정"))
     if project is not None and not dashboard:
@@ -915,7 +1091,7 @@ def _main(state,board,*,project=None):
                 continue
             if board.project_paused_id is not None and prefer is None:
                 try:
-                    project_resume(board,state,board.project_paused_id)
+                    project_resume(board,state,board.project_paused_id,**({"work":work} if work else {}))
                 except (ValueError,OSError) as exc:
                     board.line("  ! "+ui.visible(str(exc)))
                 continue
@@ -926,15 +1102,15 @@ def _main(state,board,*,project=None):
             continue
         raw = {"demo": "/demo", "status": "/status", "help": "/help"}.get(raw, raw)
         if not raw.startswith("/") and not raw.startswith(("!","$","`","<incomplete input>")):
-            if project is not None:
+            if work is not None:
+                try:work.goal(board,state,raw)
+                except (ValueError,OSError) as exc:board.line("  ! "+ui.visible(str(exc)))
+            elif project is not None:
                 project_goal(board,state,*project,raw)
             else:
                 from . import setup_wizard
                 try:
-                    if setup_wizard.load_settings(state) is not None:
-                        automatic_request(board,state,raw)
-                    else:
-                        agent_request(board,state,raw)
+                    automatic_request(board,state,raw)
                 except (ValueError,OSError) as exc:
                     board.line("  ! "+ui.visible(str(exc)))
             continue
@@ -956,13 +1132,62 @@ def _main(state,board,*,project=None):
             return 0
         if command == "/help":
             for name, (usage, desc, _, _) in COMMANDS.items():
+                if board.language!='ko':
+                    desc={'/work':'Select the configured project and code profile','/back':'Leave project session without executing anything'}.get(name,desc)
                 board.line(f"  {name}{usage:<10}  {desc}")
-        elif command == "/setup":
-            from .setup_wizard import run_wizard
+        elif command == "/work":
             try:
-                result=run_wizard(state,ask=board._read_prompt,say=board.line,
-                           interactive=getattr(board,'live',False) and sys.stdin.isatty(),choose_language=True)
-                if result['status']=='SAVED':board.language=result['settings'].get('language','ko')
+                configured=load_settings(state)
+                new_workspace=None
+                if configured and configured.get('workspace') is None and configured['models']['code']['backend'] in ('codex-sol','local'):
+                    from .quick_setup import configure_workspace
+                    new_workspace=configure_workspace(state,ask=board._read_prompt,say=board.line)
+                    if new_workspace is None:
+                        continue
+                target=WorkSession(state)
+                if new_workspace is not None and target.cfg!=new_workspace:
+                    raise ValueError('STALE_WORK_PROFILE: settings changed; select /work again.')
+                target.describe(board)
+                ko=board.language=='ko'
+                question=('  선택된 프로젝트 작업 세션으로 전환할까요? YES (모델 호출 없음): ' if ko else
+                          '  Enter this project work session? Type YES (no model call): ')
+                if not new_workspace and board._read_prompt(question)!="YES":
+                    board.line('  작업 세션을 전환하지 않았습니다.' if ko else '  Work session not selected.')
+                    continue
+                target.check(state)
+                work=target
+                project=(target.root,target.output)
+                board.startup_context=(state,target.cfg,project)
+                board.work_mode=True
+                board.project_paused_id=None
+                board.line('  작업 목표를 입력하세요. 범위 검토와 실행은 별도로 승인합니다. /back으로 나가기.' if ko else
+                           '  Enter a work goal. Scope and execution are reviewed separately. /back to leave.')
+            except (ValueError,OSError) as exc:
+                board.line("  ! "+ui.visible(str(exc)))
+        elif command == "/back":
+            work=None
+            project=None
+            board.work_mode=False
+            board.project_paused_id=None
+            try:current=load_settings(state)
+            except (ValueError,OSError):current=None
+            board.startup_context=(state,current,None)
+            board.line('  기본 콘솔로 돌아왔습니다.' if board.language=='ko' else '  Returned to the main console.')
+        elif command == "/setup":
+            from .quick_setup import run
+            try:
+                result=run(state,ask=board._read_prompt,say=board.line,
+                           interactive=getattr(board,'live',False) and sys.stdin.isatty())
+                if result['status']=='SAVED':
+                    board.language=result['settings'].get('language','ko')
+                    if work is not None:
+                        work=None
+                        project=None
+                        board.work_mode=False
+                        board.project_paused_id=None
+                        board.startup_context=(state,result['settings'],None)
+                        board.line('  /work에서 변경된 설정을 다시 선택하세요.' if board.language=='ko' else
+                                   '  Select /work again for the updated settings.')
             except (ValueError,OSError) as exc:
                 board.line("  ! "+ui.visible(str(exc)))
         elif command in {"/project-plan","/project-parallel"}:
@@ -987,13 +1212,17 @@ def _main(state,board,*,project=None):
                 board.line("  ! "+ui.visible(str(exc)))
         elif command == "/project-repair":
             from .store import state_root,locked,connect
+            try:expected_cfg=load_settings(state)
+            except (ValueError,OSError) as exc:
+                board.line("  ! "+ui.visible(str(exc)))
+                continue
             request=board._read_prompt("  실패한 검수를 보고 어떤 부분을 재수정할까요? ")
             if request is None:
                 return 0
             try:
                 root=state_root(state,create=False)
                 with locked(root),connect(root) as db:
-                    result=_project_repair_plan(db,state,board,args[0],args[1:],request)
+                    result=_project_repair_plan(db,state,board,args[0],args[1:],request,expected_cfg=expected_cfg)
                 project_review(board,state,result)
             except (ValueError,OSError) as exc:
                 board.line("  ! "+ui.visible(str(exc)))

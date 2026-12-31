@@ -14,6 +14,9 @@ class NaturalRoutingTests(unittest.TestCase):
         self.board=Mock()
         self.session=Mock()
         self.board.get_saku.return_value=self.session
+        self.cfg={'language':'ko','models':{'chat':{'backend':'local'}}}
+        guard=patch('ownerchef.setup_wizard.load_settings',return_value=self.cfg)
+        guard.start();self.addCleanup(guard.stop)
 
     def test_chat_uses_same_session_and_guarded_chat(self):
         with patch('ownerchef.intent_router.classify',return_value='chat') as classify, \
@@ -26,7 +29,7 @@ class NaturalRoutingTests(unittest.TestCase):
 
     def test_multiline_chat_flows_through_actual_router_and_chat_validation(self):
         request = "안녕 👩\u200d💻\r\n\t어떻게 지냈어?"
-        cfg = {"language": "ko", "models": {"chat": {}}}
+        cfg = self.cfg
         self.session.complete.side_effect = ["1", "안녕!"]
         with patch("ownerchef.setup_wizard.load_settings", return_value=cfg), \
              patch("ownerchef.setup_wizard._local_profile", return_value={}):
@@ -44,7 +47,7 @@ class NaturalRoutingTests(unittest.TestCase):
         def infer(packet):
             self.assertEqual(json.loads(packet)["specialist_request"], request)
             return "설명"
-        with patch("ownerchef.setup_wizard.load_settings", return_value={"language": "ko"}), \
+        with patch("ownerchef.setup_wizard.load_settings", return_value=self.cfg), \
              patch("ownerchef.setup_wizard.infer_for", return_value=infer):
             console.automatic_request(self.board, self.state, request)
         self.assertEqual(self.session.complete.call_args.args[0][1]["content"], request)

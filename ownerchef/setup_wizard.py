@@ -15,7 +15,7 @@ import unicodedata
 from .visual.setup_language import LANGUAGE_CODES, LANGUAGE_OPTIONS
 
 ROLES=('chat','code','document','reasoning')
-ROLE_LABELS={'chat':'기본 대화 (사쿠)','code':'코딩·프로젝트','document':'문서','reasoning':'추론·도구 계획'}
+ROLE_LABELS={'chat':'기본 대화','code':'코딩·프로젝트','document':'문서','reasoning':'추론·도구 계획'}
 SCHEMA='blusil-setup/v1'
 FILE='settings.json'
 MAX_BYTES=32768
@@ -96,7 +96,7 @@ def discover_models(root):
             continue
         if path not in found:found.append(path)
         if len(found)>=MAX_MODELS:break
-    return sorted(found,key=lambda path:(not Path(path).name.casefold().startswith('saku'),Path(path).name.casefold()))
+    return sorted(found,key=lambda path:Path(path).name.casefold())
 
 
 def _validate(cfg):
@@ -115,8 +115,11 @@ def _validate(cfg):
             if set(row)!={'backend','python','model'} or not all(Path(_plain(row[k],4096)).is_absolute() for k in ('python','model')):
                 raise ValueError('로컬 모델 설정 오류')
         elif backend=='codex-sol':
-            if role!='code' or set(row)!={'backend','executable'} or not Path(_plain(row['executable'],4096)).is_absolute():
+            if role!='code' or set(row) not in ({'backend','executable'},{'backend','executable','model'}) or not Path(_plain(row['executable'],4096)).is_absolute():
                 raise ValueError('Codex Sol requires an absolute official CLI path for the code role')
+            from .codex_sol import MODEL
+            if row.get('model',MODEL)!=MODEL:
+                raise ValueError('Unsupported Codex model; no automatic fallback')
         elif backend in ('codex-cli','claude-cli'):
             if set(row)!={'backend','executable','status'} or row['status']!='pending-adapter':
                 raise ValueError('공식 CLI 설정 오류')
@@ -132,7 +135,7 @@ def _validate(cfg):
         else:
             raise ValueError('미지원 모델 연결 방식')
     pending=cfg.get('pending_connections',{})
-    if not isinstance(pending,dict) or not set(pending)<={'code','document','reasoning'}:
+    if not isinstance(pending,dict) or not set(pending)<=set(ROLES):
         raise ValueError('Invalid pending specialist connections')
     for role,row in pending.items():
         if not isinstance(row,dict) or row.get('status')!='pending-adapter':
@@ -141,7 +144,7 @@ def _validate(cfg):
             from .model_connections import valid_model_id, valid_port
             valid_port(row['port'])
             valid_model_id(row['model'])
-        elif row.get('backend')=='anthropic-api' and set(row)=={'backend','model','env_key','status'}:
+        elif role!='chat' and row.get('backend')=='anthropic-api' and set(row)=={'backend','model','env_key','status'}:
             from .anthropic_transport import AnthropicProfile
             AnthropicProfile(role,row['model'],row['env_key'])
         else:
@@ -240,7 +243,7 @@ def infer_for(state,role,*,fallback=None):
         fallback=infer_local
     cfg=load_settings(state)
     if cfg is None:
-        if role=='chat':raise ValueError('사쿠 버전을 먼저 설정해 주세요: blusil setup')
+        if role=='chat':raise ValueError('No conversation profile. Use blusil models answer-local chat or explicitly configure legacy local chat.')
         return fallback
     row=cfg['models'][role]
     def selected(payload):
@@ -298,10 +301,10 @@ def specialist_answer(state,role,request):
             'language':language,'execution_authority':False}
 
 
-def run_wizard(state,*,ask=input,say=print,legacy=None,which=shutil.which,interactive=None,choose_language=False):
+def run_wizard(state,*,ask=input,say=print,legacy=None,which=shutil.which,interactive=None,choose_language=False,selected_language=None,generic_setup=False):
     import sys
     from .visual.setup import SetupView
-    legacy=legacy_config() if legacy is None else legacy
+    legacy={} if legacy is None else legacy
     if interactive is None:
         interactive=ask is input and say is print and sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get('TERM') not in (None,'dumb')
     view=SetupView(say,interactive=interactive)
@@ -309,7 +312,7 @@ def run_wizard(state,*,ask=input,say=print,legacy=None,which=shutil.which,intera
     previous=load_settings(state)
     if choose_language:
         language=previous.get('language','ko') if previous else 'en'
-    else:language='ko'
+    else:language=selected_language or 'ko'
     view.language=language
     class Cancel(Exception):pass
     def prompt(text,default=''):
@@ -338,6 +341,7 @@ def run_wizard(state,*,ask=input,say=print,legacy=None,which=shutil.which,intera
         view.stage(1,'로컬 모델 폴더')
         default_root=str(Path(legacy['model']).parent) if legacy.get('model') else ''
         view.line(t('설치된 모델을 찾을 폴더를 지정하세요.'),tone=view.DIM)
+        view.line('Optional / Enter = skip; Codex does not require local weights.',tone=view.DIM)
         view.gap()
         view.default_path('기본 검색 위치',default_root)
         model_root=prompt(view.prompt('모델 폴더','Enter=추천값'),default_root)
@@ -351,34 +355,35 @@ def run_wizard(state,*,ask=input,say=print,legacy=None,which=shutil.which,intera
                 pass
         view.stage(2,'MLX Python 실행 경로')
         view.line(t('로컬 모델을 실행할 Python 경로입니다.'),tone=view.DIM)
+        view.line('Optional / Enter = skip; Codex uses its own CLI.',tone=view.DIM)
         view.gap()
         view.default_path('기본 실행 경로',legacy.get('python',''))
         python=prompt(view.prompt('Python 경로','Enter=추천값'),legacy.get('python',''))
         if python:python=_path(python,directory=False)
         recommended=next((i for i,p in enumerate(candidates,1) if p==old),1 if candidates else 0)
         saku_versions=[path for path in candidates if _saku_version(path)]
-        saku=next((i for i,p in enumerate(saku_versions,1)
-                   if Path(p).name.casefold()=='saku-27b-4bit'),
-                  next((i for i,p in enumerate(saku_versions,1)
-                        if '4bit' in Path(p).name.casefold()),1 if saku_versions else 0))
         models={}
         for step,role in enumerate(ROLES,3):
             chat_only=role=='chat'
-            title='사쿠 대화 모델 버전' if chat_only else ROLE_LABELS[role]+' 모델'
+            title='기본 대화 (선택 사항)' if chat_only else ROLE_LABELS[role]+' 모델'
             role_candidates=saku_versions if chat_only else candidates
-            default=str((saku if chat_only else recommended) if python else 0)
+            default='k' if previous else str(recommended if python and not chat_only and legacy else 0)
             options=[(str(i),Path(path).name+(' · '+t('메모리 주의') if chat_only and 'bf16' in Path(path).name.casefold() else ''))
                      for i,path in enumerate(role_candidates,1)] if python else []
             if python:options.append(('m','사쿠 모델 경로 직접 입력' if chat_only else '로컬 모델 경로 직접 입력'))
+            if chat_only and generic_setup:options=[]
             if not chat_only:
-                options.extend([('c','Codex CLI · 연결 준비'),('l','Claude Code · 연결 준비'),('a','API · 연결 준비')])
-            options.append(('0','사쿠 설치 후 설정 · 대화 비활성' if chat_only else '사용 안 함'))
+                options.extend([('c','Codex CLI · 연결 준비'),('l','Claude Code · 연결 준비'),('a','API · 연결 준비')] if not generic_setup else [])
+            options.append(('0','사용 안 함'))
             if role=='code':
-                options.append(('s','Codex Sol (gpt-6.2-sol) · OpenAI per-request approval'))
+                options.append(('s','Codex · GPT-6.2 Sol · medium · account unverified' if generic_setup else 'Codex Sol (gpt-6.2-sol) · OpenAI per-request approval'))
+            if previous:options.append(('k','기존 설정 유지'))
+            if chat_only and generic_setup:default='k' if previous else '0'
             options=[(key,t(label)) for key,label in options]
-            description=t('사쿠 버전만 선택 · 파일 확인, 실행 미검증' if chat_only and saku_versions and python else
-                         '사용 가능한 사쿠 모델 경로가 없습니다 · 대화 비활성 가능' if chat_only else
+            description=t('선택 사항 · 로컬 대화 없이 작업 가능' if chat_only else
                          '로컬 모델은 파일만 확인 · 실제 실행 미검증')
+            if chat_only and generic_setup:
+                description = 'Optional chat: models connect-local chat / models answer-local chat'
             if view.can_choose:
                 choice=view.choose(step,title,options,default,description)
                 if choice is None:raise Cancel
@@ -394,12 +399,13 @@ def run_wizard(state,*,ask=input,say=print,legacy=None,which=shutil.which,intera
             if choice not in {key for key,_ in options}:
                 raise ValueError('표시된 모델 선택 번호/옵션을 사용하세요.')
             if choice=='0':row={'backend':'disabled'}
+            elif choice=='k':row=previous['models'][role].copy()
             elif choice=='s':
                 resolved=which('codex')
                 if not resolved or not Path(resolved).is_absolute():
                     raise ValueError('Codex Sol requires an installed official Codex CLI')
                 row={'backend':'codex-sol','executable':str(Path(resolved).resolve())}
-                view.line('Codex Sol · existing ChatGPT login · external transfer requires YES for each request',
+                view.line('Codex · GPT-6.2 Sol · medium · login/model access unverified · external transfer requires YES for each request' if generic_setup else 'Codex Sol · existing ChatGPT login · external transfer requires YES for each request',
                           tone=view.AMBER)
             elif choice in ('c','l'):
                 exe='codex' if choice=='c' else 'claude'
@@ -423,19 +429,24 @@ def run_wizard(state,*,ask=input,say=print,legacy=None,which=shutil.which,intera
             view.selected(ROLE_LABELS[role],row)
         view.stage(7,'프로젝트 작업 공간')
         view.line(t('선택 사항 · 원본과 출력 공간을 분리합니다.'),tone=view.DIM)
-        project=prompt(view.prompt('Git 프로젝트 경로','Enter=나중에'))
+        old_workspace=(previous or {}).get('workspace')
+        project=prompt(view.prompt('Git 프로젝트 경로','Enter=keep, -=clear' if old_workspace else 'Enter=나중에'),
+                       old_workspace['root'] if old_workspace else '')
+        if project=='-':project=''
         workspace=None
         if project:
             from .project_cake import load_project
             root=load_project(project).root
-            output=Path(_path(prompt(view.prompt('기존 출력 폴더 절대 경로')),directory=True))
+            output_default=old_workspace['output'] if old_workspace and project==old_workspace['root'] else ''
+            output=Path(_path(prompt(view.prompt('기존 출력 폴더 절대 경로'),output_default),directory=True))
             if output==root or root in output.parents:raise ValueError('출력 폴더는 원본 프로젝트 밖에 있어야 합니다.')
             workspace={'root':str(root),'output':str(output)}
+        old_policy={'approved-copy':'1','plan-only':'2','strong-isolation-pending':'3'}.get((previous or {}).get('project_policy'),'1')
         if view.can_choose:
             option=view.choose(8,'프로젝트 실행 권한',[
                 ('1',t('제한된 사본 실행 · 수정·테스트 개별 승인 (OS 격리 아님)')),
                 ('2',t('계획만 · 프로젝트 수정·테스트 금지')),
-                ('3',t('강한 격리 요청 · 미구현, 실행 금지'))],'1')
+                ('3',t('강한 격리 요청 · 미구현, 실행 금지'))],old_policy)
             if option is None:raise Cancel
         else:
             view.stage(8,'프로젝트 실행 권한')
@@ -445,7 +456,7 @@ def run_wizard(state,*,ask=input,say=print,legacy=None,which=shutil.which,intera
             view.line(t('프로젝트 수정·테스트 금지'),prefix='     ',tone=view.DIM)
             view.line(t('3  강한 격리 요청'),tone=view.WHITE)
             view.line(t('미구현 · 프로젝트 실행 금지'),prefix='     ',tone=view.AMBER)
-            option=prompt(view.prompt('정책',1),'1')
+            option=prompt(view.prompt('정책',old_policy),old_policy)
         if option not in ('1','2','3'):raise ValueError('지원되지 않는 권한 정책')
         cfg=_validate({'schema':SCHEMA,'language':language,'models':models,'workspace':workspace,
                        'project_policy':{'1':'approved-copy','2':'plan-only','3':'strong-isolation-pending'}[option],
@@ -453,7 +464,7 @@ def run_wizard(state,*,ask=input,say=print,legacy=None,which=shutil.which,intera
         if previous and previous.get('pending_connections'):
             cfg['pending_connections']=previous['pending_connections']
         view.review()
-        if choose_language:view.line(t('언어')+'  ·  '+dict(LANGUAGE_OPTIONS)[language])
+        if choose_language or selected_language:view.line(t('언어')+'  ·  '+dict(LANGUAGE_OPTIONS)[language])
         for role,row in models.items():view.selected(ROLE_LABELS[role],row)
         view.default_path('프로젝트',workspace['root'] if workspace else '')
         if workspace:view.default_path('사본 저장 위치',workspace['output'])

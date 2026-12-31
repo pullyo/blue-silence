@@ -4,6 +4,10 @@ Changes listed as Unreleased have not been assigned a release tag or published t
 
 ## Unreleased
 
+- Explicit console `/work` and `/back`: use the configured project and code profile with separate session/goal confirmation and existing exact transfer, copy and test approval gates; no implicit project/model selection or fallback.
+
+- Standalone setup: no required local model, no implicit legacy model scan, existing profiles preserved by default, direct Codex work routes and explicit generic loopback chat answers without automatic model selection.
+
 ### Added
 - Opt-in contract-aware independent Codex review for explicit complete top-level Python function scopes. The reviewer receives exact already approved signature/docstring prefixes, bound to the original worker input and revalidated before copying. Fixed rejection reason codes and affected selected paths are retained without a usable rejected patch; legacy review and local proposal receipt bindings are preserved.
 - Bounded local specialist answer and one-function project proposal workflows; explicit consent and separate independent review or copy/test approvals are required as appropriate. Direct Anthropic API answer-only profile support is locally mock-tested; live provider interoperability and charges remain unverified. These are unreleased source capabilities, not published v0.1.0 features.

@@ -1,9 +1,6 @@
 # Model connection profiles and explicit specialist answers
 
-Use `blusil setup` to select Saku and specialist profiles first. Existing
-settings remain compatible; the chat role is fixed to a selected local Saku
-release or disabled. Neither connection inspection nor a discovered model
-grants permission to send a work request.
+Use `blusil setup` to select optional model profiles. Choose Codex project work or the model-free mock demo directly after language selection; no local model pages are required. `setup --advanced` is optional. Existing explicitly configured legacy local chat remains compatible; no new legacy chat profile is suggested. No local model, login or credential is necessary for the mock demo. Neither connection inspection nor a discovered model grants permission to send a work request.
 
 ```sh
 blusil models status
@@ -13,12 +10,10 @@ blusil models connect-local code --port 8000 --model LOCAL_MODEL_ID
 blusil models test-local code
 ```
 
-Replace the port and identifier with the ones from the local engine. The
-last command can also select `document` or `reasoning`. It saves a separate pending connection for that
+Replace the port and identifier with the ones from the local engine. The connection command can also select `chat`, `document` or `reasoning`. It saves a separate pending connection for that
 specialist after the exact ID is observed on the explicit loopback endpoint.
 The active model remains unchanged; status displays pending profiles separately. A concurrent settings change causes the registration or setup save to
-fail rather than overwrite that change, including the first setup. Reopening setup preserves registered pending connections. The Saku role cannot be replaced
-through this command. Registration itself never downloads, starts, or queries a model for completion. The separately requested `test-local` command first checks the exact pending model ID, then posts one fixed synthetic token-only request to `127.0.0.1`. It accepts only the selected model, one complete assistant response and the expected marker. It does not send user prompts or project files, store responses, activate a specialist, or confer execution authority. A successful result verifies only this one request; the profile remains pending an inference adapter and status does not persist a success claim.
+fail rather than overwrite that change, including the first setup. Reopening setup preserves registered pending connections. The active role is never replaced by this command. The pending chat profile supports only explicit `models answer-local chat --request TEXT` after exact consent; it is not an automatic intent classifier. Registration itself never downloads, starts, or queries a model for completion. The separately requested `test-local` command first checks the exact pending model ID, then posts one fixed synthetic token-only request to `127.0.0.1`. It accepts only the selected model, one complete assistant response and the expected marker. It does not send user prompts or project files, store responses, activate a specialist, or confer execution authority. A successful result verifies only this one request; the profile remains pending an inference adapter and status does not persist a success claim.
 
 ## Request a text-only local specialist answer
 
@@ -44,7 +39,7 @@ have been registered. This is **answer-only**, not a project executor or an
 active tool-selection adapter. The request consists of a fixed answer-only
 system message and the explicitly supplied text. It includes no automatically
 loaded project files, prior results, skills, memory, API keys, or shell tools.
-Saku chat, existing active profiles and pending registration stay unchanged;
+Legacy chat, existing active profiles and pending registration stay unchanged;
 ordinary `agent` and `project` inference paths do not start using the endpoint.
 There is no model install, credential prompt or fallback. A loopback endpoint
 may itself relay to a remote or paid service; BluSil cannot guarantee that the
@@ -87,7 +82,7 @@ trusted test approval; the answer-only lane does not grant those capabilities.
 
 | Profile | Static status | Explicit `--probe` |
 | --- | --- | --- |
-| Local Saku | model files, configured Python path, installed oMLX executable | parses local model/tokenizer metadata, no model load |
+| Existing legacy local conversation | model files, configured Python path, installed oMLX executable | parses local model/tokenizer metadata, no model load |
 | Local MLX specialist | model files and configured Python executable | no generation; Python package dependencies are not verified |
 | Codex Sol | configured binary matches installed command | existing bounded login-status and required-feature preflight; no `exec` |
 | Generic Codex CLI | configured binary matches installed command | official `codex login status`; recognizes exact local ChatGPT status only |
@@ -153,3 +148,33 @@ A separate local job-lane ledger binds the original plan and proposal proof hash
 Removing the proposal marker or resealing altered plan data cannot silently change
 the lane while the ledger remains intact. This checks local consistency, not
 provider attestation or protection against an attacker controlling the entire database.
+
+## Explicit Codex code-model selection
+
+The installed Codex CLI is not proof of authentication, account model access, or a
+successful project request. The currently implemented Codex project proof binds
+both proposal and review to `gpt-6.2-sol` (other coding model IDs are not supported
+by this lane). Preview the exact installed absolute path and model:
+
+```sh
+blusil models connect-codex --executable "$(command -v codex)" --model gpt-6.2-sol
+```
+
+Add `--activate` only to select this active **code** profile. This does not send
+a model request, log in, change project policy, or grant execution permission.
+Existing legacy Codex Sol settings remain compatible; non-Codex or missing
+profiles and nonmatching executable paths cannot silently fall back to PATH.
+
+`blusil models status` is offline; `--probe` explicitly checks supported login
+status or local discovery. `ADAPTER_SUPPORTED_ACCOUNT_UNVERIFIED` means the
+adapter supports this specified model, not that the account has access.
+`ADVERTISED_GENERATION_UNVERIFIED` means a local endpoint lists the model, not
+that generation succeeded. A verified proposal/test receipt is job-specific;
+status never infers execution success from a login or advertised model.
+Claude CLI is pending, Anthropic API answer-only, local loopback answer-only
+(and one explicitly scoped code proposal lane); none is an automatic fallback.
+
+To add a new Codex model ID, first extend the model-bound consent, worker/review
+receipt and sealed historical proof validation together, explicitly test the
+account capability under a separate approved diagnostic, and publish compatibility
+tests. Do not replace an unavailable model with another one automatically.

@@ -23,7 +23,7 @@ MAX_REQUEST = 8000
 MAX_ANSWER = 8192
 ANSWER_TIMEOUT = 90
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,255}")
-ROLES = {"code":"coding assistant", "document":"document writing assistant",
+ROLES = {"chat":"conversation assistant", "code":"coding assistant", "document":"document writing assistant",
          "reasoning":"analysis and reasoning assistant"}
 LANGUAGES = {"ko":"Korean", "en":"English", "ja":"Japanese",
              "zh-TW":"Taiwan Traditional Chinese", "es":"Spanish",
@@ -59,7 +59,7 @@ class LoopbackProfile:
 
     def __post_init__(self):
         if not isinstance(self.role,str) or self.role not in ROLES:
-            raise ValueError("Only specialist roles can use a loopback answer.")
+            raise ValueError("Unsupported loopback answer role.")
         valid_port(self.port)
         valid_model_id(self.model)
 

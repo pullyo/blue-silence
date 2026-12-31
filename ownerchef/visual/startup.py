@@ -42,6 +42,8 @@ def _model_label(cfg, lang):
     row = (cfg or {}).get('models',{}).get('chat',{})
     if row.get('backend') == 'local':
         return Path(row['model']).name
+    code=(cfg or {}).get('models',{}).get('code',{})
+    if code.get('backend')=='codex-sol':return 'Codex Sol'
     return translate(lang,'미지정')
 
 
@@ -55,23 +57,13 @@ def _legacy_render(width, height, language, cfg, project, skill_names, registere
     policy = (cfg or {}).get('project_policy','plan-only')
     policy_labels = {'approved-copy':'승인된 사본' if ko else 'Approved copy', 'plan-only':'계획만' if ko else 'Plan only', 'strong-isolation-pending':'실행 금지' if ko else 'Execution disabled'}
     output = project[1] if project else ((cfg or {}).get('workspace') or {}).get('output')
-    sprite = mascot.terminal_rows(compact=True,tiny=False)
-    mw = mascot.COMPACT_WIDTH
     inner = width - 6
     left = (inner-1)//2; right = inner-left-1
-    title_width = width-mw-8
-    logo=wordmark.render(title_width,compact=True)
-    header_ver=_tone(fit('BLUE SILENCE  /  v0.1',title_width),'1;97')
-    lines=['']
-    for n in range(max(len(sprite),len(logo))):
-        row=sprite[n] if n<len(sprite) else ' '*mw
-        label=logo[n] if n<len(logo) else ''
-        lines.append('  '+row+'    '+label)
-    lines.append('  '+' '*mw+'    '+header_ver)
+    lines=brand_rows(width) if width>=76 and height>=21 else ['  '+_tone(fit('BLUE SILENCE / v0.1',width-4),'1;97')]
     lines.append('')
     lines.append('  '+_tone('╭'+'─'*left+'┬'+'─'*right+'╮','38;5;67'))
     left_data = [
-        ('대화 모델: ' if ko else 'Chat model: ') + name,
+        ('모델: ' if ko else 'Model: ') + name,
         ('세션: 새 세션' if ko else 'Session: New session'),
         ('프로젝트: ' if ko else 'Project: ') + workspace_name,
         ('실행 정책: ' if ko else 'Policy: ') + policy_labels[policy],
@@ -99,12 +91,24 @@ def _legacy_render(width, height, language, cfg, project, skill_names, registere
         lines.append('  '+_tone('대화 · 작업 기록' if ko else 'Conversation · Work log','2'))
     while len(lines) < height-3:
         lines.append('')
-    footer=('입력' if ko else 'Input')+' · '+t('자연어로 작업을 요청하세요.')
+    natural=bool(project or (cfg or {}).get('models',{}).get('chat',{}).get('backend')=='local')
+    footer=('입력' if ko else 'Input')+' · '+(t('자연어로 작업을 요청하세요.') if natural else '/work · /demo · /help')
     lines.append('  '+_tone('── '+footer+' '+'─'*(width-8-cells(footer)),'38;5;67'))
     return lines
 
 def _clip(text,width):
     return fit(text,max(1,width)).rstrip()
+
+
+def brand_rows(width):
+    """The approved home mark, shared by the setup header."""
+    art=mascot.starlight_rows()
+    logo=wordmark.dense_render(width-19)
+    header=[]
+    for i,row in enumerate(art):
+        label=logo[i] if i<len(logo) else _tone("BLUE SILENCE  /  v0.1","1;97") if i==3 else ""
+        header.append("  "+row+"   "+label)
+    return header
 
 
 def render(width, height, language, cfg, project, skill_names, registered_count):
@@ -117,6 +121,7 @@ def render(width, height, language, cfg, project, skill_names, registered_count)
         return _legacy_render(width,height,language,cfg,project,skill_names,registered_count)
     t=lambda ko,en: en if language=="en" else ko
     name=_model_label(cfg,language)
+    natural=bool(project or (cfg or {}).get("models",{}).get("chat",{}).get("backend")=="local")
     selected=(cfg or {}).get("workspace") or {}
     workspace=project[0] if project else selected.get("root")
     output=project[1] if project else selected.get("output")
@@ -126,12 +131,7 @@ def render(width, height, language, cfg, project, skill_names, registered_count)
                 (cfg or {}).get("project_policy","plan-only"),t("확인 필요","Check required"))
     usable=width-4
     half=(usable-3)//2
-    art=mascot.starlight_rows()
-    logo=wordmark.dense_render(width-19)
-    header=[]
-    for i,row in enumerate(art):
-        label=logo[i] if i<len(logo) else _tone("BLUE SILENCE  /  v0.1","1;97") if i==3 else ""
-        header.append("  "+row+"   "+label)
+    header=brand_rows(width)
     def columns(a,b):
         return "  "+fit(a,half)+" "+_tone("│","38;5;67")+" "+_clip(b,usable-half-3)
     def command(command,description,right):
@@ -144,7 +144,7 @@ def render(width, height, language, cfg, project, skill_names, registered_count)
         columns("PROJECT  "+workspace_name,"MODEL  "+name),
         rule,
         "  "+_tone(t("무엇을 할까요?","What shall we work on?"),"1;97"),
-        "  "+_tone(t("프로젝트에서 해결할 일을 말해 주세요.","Tell us what to solve in your project."),"38;5;110"),
+        "  "+_tone((t("프로젝트에서 해결할 일을 말해 주세요.","Tell us what to solve in your project.") if natural else t("자연어 대화는 선택 사항입니다. /work에서 프로젝트를 선택하세요.","Natural-language chat is optional. Select a project via /work.")),"38;5;110"),
         "",
         "  "+_tone(fit(t("시작하기","Start here"),half),"1;96")+" "+_tone("│","38;5;67")+" "+_tone(t("세션 상태","Session status"),"1;96"),
         command("/setup",t("모델·작업 공간 설정","Models & workspace"),t("실행 정책  ","Policy  ")+policy),
@@ -163,7 +163,7 @@ def render(width, height, language, cfg, project, skill_names, registered_count)
     while len(lines)<height-4:
         lines.append("")
     surface=_tone("▊","38;2;77;140;211")
-    surface+=_tone(" "+fit(t("입력 · 자연어로 작업을 요청하세요.  │  ","Input · Ask for work in natural language.  │  ")+policy,usable-2),
+    surface+=_tone(" "+fit((t("입력 · 자연어로 작업을 요청하세요.  │  ","Input · Ask for work in natural language.  │  ") if natural else t("입력 · /work · /demo · /help  │  ","Input · /work · /demo · /help  │  "))+policy,usable-2),
                    "38;2;155;176;200;48;2;25;34;47")
     lines.extend(("  "+surface,
                   "  "+_tone(t("/help 명령어  ·  /status 작업 상태  ·  /exit 종료","/help Commands  ·  /status Job status  ·  /exit Exit"),"38;5;110")))

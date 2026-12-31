@@ -57,23 +57,19 @@ class FirstLaunchLanguageTests(unittest.TestCase):
         self.wait('❯ English')
         self.assertFalse(self.state.exists())
         self.send(b'\r')
-        self.wait('❯ Model folder');self.send(b'\n')
-        self.wait('❯ Python path');self.send(b'\n')
-        for step in ('03 / 09','04 / 09','05 / 09','06 / 09'):
-            self.wait(step);self.wait('Enter select');self.send(b'\r')
-        self.wait('❯ Git project path');self.send(b'\n')
-        self.wait('08 / 09');self.wait('Enter select');self.send(b'\r')
-        self.wait('❯ Type YES to save')
+        self.wait('❯ Codex project work')
+        self.send(b'\x1b[B');self.wait('❯ Try the offline mock demo')
+        self.send(b'\r');self.wait('Type YES to save')
         self.assertFalse(self.state.exists())
         self.send(b'YES\n')
         self.wait('blusil ❯')
         self.assertEqual(load_settings(self.state)['language'],'en')
-        self.assertIn(b'Ask for work in natural language',self.buf)
+        self.assertIn('/work · Select a project'.encode(),self.buf)
         self.send(b'/exit\n');self.assertEqual(self.proc.wait(timeout=5),0)
         self.start()
         self.wait('blusil ❯')
         self.assertNotIn(b'Select your language',self.buf)
-        self.assertIn(b'Ask for work in natural language',self.buf)
+        self.assertIn('/work · Select a project'.encode(),self.buf)
         self.send(b'/exit\n');self.assertEqual(self.proc.wait(timeout=5),0)
 
     def test_cancel_language_does_not_save_or_launch_console(self):
@@ -91,9 +87,8 @@ class FirstLaunchLanguageTests(unittest.TestCase):
         self.send(b'\x1b[B')
         self.wait('❯ 한국어 (Korean)')
         self.send(b'\r')
-        self.wait('01 / 09')
-        self.wait('❯ 모델 폴더')
-        self.send(b'quit\n')
+        self.wait('❯ Codex로 프로젝트 작업')
+        self.send(b'\x1b')
         self.wait('기존 설정 유지')
         self.assertEqual(self.proc.wait(timeout=5),0)
         self.assertFalse(self.state.exists())
@@ -108,21 +103,17 @@ class FirstLaunchLanguageTests(unittest.TestCase):
         self.send(b'\x1b[B')
         self.wait('❯ 日本語 (Japanese)')
         self.send(b'\r')
-        self.wait('❯ モデルフォルダー');self.send(b'\n')
-        self.wait('❯ Python パス');self.send(b'\n')
-        for step in ('03 / 09','04 / 09','05 / 09','06 / 09'):
-            self.wait(step);self.wait('Enter 決定');self.send(b'\r')
-        self.wait('❯ Git プロジェクトのパス');self.send(b'\n')
-        self.wait('08 / 09');self.wait('Enter 決定');self.send(b'\r')
-        self.wait('❯ 保存するには YES と入力')
+        self.wait('❯ Codex project work')
+        self.send(b'\x1b[B');self.wait('❯ Try the offline mock demo')
+        self.send(b'\r');self.wait('Type YES to save')
         self.assertFalse(self.state.exists())
         self.send(b'YES\n');self.wait('blusil ❯')
         self.assertEqual(load_settings(self.state)['language'],'ja')
-        self.assertIn('自然な言葉で作業を依頼してください。'.encode(),self.buf)
+        self.assertIn('/work · プロジェクトを選択'.encode(),self.buf)
         self.send(b'/exit\n');self.assertEqual(self.proc.wait(timeout=5),0)
         self.start();self.wait('blusil ❯')
         self.assertNotIn(b'Select your language',self.buf)
-        self.assertIn('自然な言葉で作業を依頼してください。'.encode(),self.buf)
+        self.assertIn('/work · プロジェクトを選択'.encode(),self.buf)
         self.send(b'/exit\n');self.assertEqual(self.proc.wait(timeout=5),0)
 
     def test_language_catalogs_cover_the_same_ui_messages(self):
@@ -143,28 +134,24 @@ class FirstLaunchLanguageTests(unittest.TestCase):
         self.send(b'\x1b[B');self.wait('❯ 日本語 (Japanese)')
         self.send(b'\x1b[B');self.wait('❯ 繁體中文 (Taiwan)')
         self.send(b'\r')
-        self.wait('❯ 模型資料夾');self.send(b'\n')
-        self.wait('❯ Python 路徑');self.send(b'\n')
-        for step in ('03 / 09','04 / 09','05 / 09','06 / 09'):
-            self.wait(step);self.wait('Enter 確認');self.send(b'\r')
-        self.wait('❯ Git 專案路徑');self.send(b'\n')
-        self.wait('08 / 09');self.wait('Enter 確認');self.send(b'\r')
-        self.wait('❯ 輸入 YES 儲存')
+        self.wait('❯ Codex project work')
+        self.send(b'\x1b[B');self.wait('❯ Try the offline mock demo')
+        self.send(b'\r');self.wait('Type YES to save')
         self.assertFalse(self.state.exists())
         self.send(b'YES\n');self.wait('blusil ❯')
         self.assertEqual(load_settings(self.state)['language'],'zh-TW')
-        self.assertIn('請用自然語言提出工作需求。'.encode(),self.buf)
+        self.assertIn('/work · 選擇專案'.encode(),self.buf)
         self.send(b'/exit\n');self.assertEqual(self.proc.wait(timeout=5),0)
         self.start();self.wait('blusil ❯')
         self.assertNotIn(b'Select your language',self.buf)
-        self.assertIn('請用自然語言提出工作需求。'.encode(),self.buf)
+        self.assertIn('/work · 選擇專案'.encode(),self.buf)
         self.send(b'/exit\n');self.assertEqual(self.proc.wait(timeout=5),0)
 
     def test_new_latin_languages_can_be_saved_and_reopened(self):
         variants=(
-            ('es','Español (Spanish)','Carpeta de modelos','Ruta de Python','Enter seleccionar','Ruta del proyecto Git','Escriba YES para guardar','Solicite trabajo en lenguaje natural.'),
-            ('fr','Français (French)','Dossier des modèles','Chemin Python','Entrée valider','Chemin du projet Git','Saisissez YES pour enregistrer','Demandez un travail en langage naturel.'),
-            ('pt-BR','Português (Brazil)','Pasta de modelos','Caminho do Python','Enter selecionar','Caminho do projeto Git','Digite YES para salvar','Solicite tarefas em linguagem natural.'),
+            ('es','Español (Spanish)','Carpeta de modelos','Ruta de Python','Enter seleccionar','Ruta del proyecto Git','Escriba YES para guardar','/work · Seleccione un proyecto'),
+            ('fr','Français (French)','Dossier des modèles','Chemin Python','Entrée valider','Chemin du projet Git','Saisissez YES pour enregistrer','/work · Choisissez un projet'),
+            ('pt-BR','Português (Brazil)','Pasta de modelos','Caminho do Python','Enter selecionar','Caminho do projeto Git','Digite YES para salvar','/work · Selecione um projeto'),
         )
         for index,(code,label,folder,python,enter,project,save,welcome) in enumerate(variants,4):
             with self.subTest(language=code):
@@ -173,13 +160,9 @@ class FirstLaunchLanguageTests(unittest.TestCase):
                 for name in ('한국어 (Korean)','日本語 (Japanese)','繁體中文 (Taiwan)','Español (Spanish)','Français (French)','Português (Brazil)')[:index]:
                     self.send(b'\x1b[B');self.wait('❯ '+name)
                 self.send(b'\r')
-                self.wait('❯ '+folder);self.send(b'\n')
-                self.wait('❯ '+python);self.send(b'\n')
-                for step in ('03 / 09','04 / 09','05 / 09','06 / 09'):
-                    self.wait(step);self.wait(enter);self.send(b'\r')
-                self.wait('❯ '+project);self.send(b'\n')
-                self.wait('08 / 09');self.wait(enter);self.send(b'\r')
-                self.wait('❯ '+save);self.assertFalse(self.state.exists())
+                self.wait('❯ Codex project work')
+                self.send(b'\x1b[B');self.wait('❯ Try the offline mock demo')
+                self.send(b'\r');self.wait('Type YES to save');self.assertFalse(self.state.exists())
                 self.send(b'YES\n');self.wait('blusil ❯')
                 self.assertEqual(load_settings(self.state)['language'],code)
                 self.assertIn(welcome.encode(),self.buf)

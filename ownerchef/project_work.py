@@ -736,7 +736,8 @@ def _cli_confirm(packets):
 
 def cli(args):
     from .store import state_root,locked,connect
-    from .setup_wizard import codex_sol_for,infer_for,require_project_execution
+    from .setup_wizard import infer_for,require_project_execution
+    from .model_connections import require_codex_profile
     if args.project_action in {'edit-run','test-run'}:
         require_project_execution(args.state)
     state=state_root(args.state,create=args.project_action in {'edit-plan','parallel-plan','model-plan'})
@@ -750,7 +751,7 @@ def cli(args):
                           infer=None if replacement else infer_for(args.state,'code'))
         if args.project_action=='parallel-plan':
             return parallel_plan(db,args.root,args.output_dir,args.file,args.request,confirm=_cli_confirm,
-                                 independent=args.independent,executable=codex_sol_for(args.state),snapshot=args.snapshot,
+                                 independent=args.independent,executable=require_codex_profile(args.state),snapshot=args.snapshot,
                                  function=args.function,file_functions=args.file_function,review_contracts=args.review_contracts)
         if args.project_action=='model-plan':
             from .project_proposal import preview
@@ -764,7 +765,7 @@ def cli(args):
         if args.project_action=='repair-plan':
             if args.codex_sol:
                 return repair_plan(db,args.id,args.file,args.request,confirm=_cli_confirm,
-                                   executable=codex_sol_for(args.state))
+                                   executable=require_codex_profile(args.state))
             return repair_plan(db,args.id,args.file,args.request,infer=infer_for(args.state,'code'))
         if args.project_action=='edit-run':
             return run(db,args.id,args.approval)

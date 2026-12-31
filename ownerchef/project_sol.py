@@ -272,6 +272,9 @@ def execute(plan, project, files, packets, parallel, executable, send, ensure_cu
 
     if send is None:
         try:
+            from .model_connections import _configured_cli
+            if _configured_cli({"executable":executable},"codex")!="INSTALLED":
+                raise sol.Failure("CODEX_EXECUTABLE_UNVERIFIED")
             send = sol.CodexTransport(executable, source=project.root)
             send.authenticate()
         except (ValueError, OSError) as exc:

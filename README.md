@@ -204,41 +204,52 @@ Dashed feedback arrows describe the integration goal, not a general-purpose auto
 ./blusil setup
 ./blusil setup --show
 ./blusil models status
-./blusil chat --request "Hello, Saku"
+./blusil shell   # type /demo; no model or login required
 ./blusil project session   # if a default project and output were selected
 ```
 
 On the first interactive launch of `./blusil`, choose English (default), Korean, Japanese, Traditional Chinese (Taiwan),
 Spanish, French or Brazilian Portuguese before
 the setup wizard opens. The selected language is saved only with the final YES
-and retained on restart. Setup and the startup home screen support all seven
-languages; older task-specific messages may still appear in Korean. Use
+and retained on restart. The quick setup currently uses Korean or English; other selected locales are
+retained, with an explicit English quick-setup fallback notice. Advanced
+menus and localized home guidance remain available; older task-specific
+messages may still appear in Korean. Use
 `./blusil shell` for the explicit legacy console without automatic onboarding.
-The setup wizard discovers local model folders and lets you select
-separate conversation, code, document and reasoning/tool-planning profiles.
-Conversation is reserved for Saku: select a locally installed Saku release
-folder, or leave conversation disabled until one is available. Specialist roles
-remain independent; no other model is substituted for Saku. Folder naming
-identifies candidates, not their provenance or runtime compatibility.
-Interactive terminals show one setting at a time (nine steps, including review);
-redirected input/output retains a plain, append-only transcript.
-Use Up/Down and Enter in model and permission menus; Escape cancels the
-wizard, and settings still require an explicit YES on the final page.
-With a configuration, ordinary console input is classified by Saku and routed
-to conversation, code, document or reasoning. Answer-only requests go to the
-selected specialist without tools. Actual project/file/tool work uses the
-existing scoped plan, approval and independent verification path; ambiguous
-requests ask for clarification instead of executing. Selected workspaces
-remain explicit and no model can choose paths or grant permissions.
-The Saku conversation adapter uses an installed local oMLX CLI in a temporary,
-loopback-only server, with per-request output-character constraints for all
-seven configured locales. Korean mode blocks Han characters, declines explicit
-Han output requests, and allows translation into Korean; Japanese and Taiwan
-Traditional Chinese allow their needed characters. Script constraints do not
-prove language quality or distinguish every Simplified/Traditional character.
-No unguarded conversation fallback is used. The owned Saku session is released
-before a specialist loads, and when the console exits. Local MLX specialist
-paths are replaceable independently.
+To start a project from the main shell, use `/work`. If the workspace is unset, choose an existing Git root, separate existing copy
+output and execution policy, then confirm saving and entering the session.
+A configured workspace is displayed for confirmation. Neither admission calls
+a model; enter a goal and confirm its scoped planning separately.
+For Codex, local candidate retrieval precedes the separate exact OpenAI
+transfer approval; generated edits, copy creation and tests still have separate
+review and approval. A disabled or merely pending code profile cannot enter
+this mode. If setup changes, select `/work` again; use `/back` to leave without
+running anything. Existing explicit `project session` remains available.
+Without active legacy chat, ordinary text in the main shell only suggests the
+explicit work route; it does not guess a project or dispatch a model.
+
+First-run setup starts with a language choice and then offers **Codex project
+work**, a **model-free mock demo**, or **advanced settings**. The Codex route
+uses the installed executable and the single supported model `gpt-6.2-sol`
+with fixed medium reasoning. It does not check login or model entitlement;
+those are unverified until an explicit runtime request. If the executable
+is missing, return to the start menu or retry detection. The initial flow
+registers the selected provider/model only; workspace and execution policy
+are selected later through `/work`. No paths are created or guessed. Nothing
+is saved until the exact final `YES`.
+No local model, MLX Python, login, downloads or external requests are needed
+for setup or the mock demo. `setup --advanced` opens specialist settings;
+`setup --show` is read-only. Existing profiles remain unchanged except for
+explicitly selected settings. The short route uses Korean/English prompts;
+other selected languages are retained for the existing localized interface.
+Generic local conversation is separately opt-in: use `models connect-local
+chat --port PORT --model ID`, then `models answer-local chat --request TEXT`
+with separate request consent. Existing explicitly configured legacy local
+conversation profiles remain compatible, but are not recommended or selected
+automatically, and advanced setup only retains or disables them. No default
+conversation model is required. Use `/work`, `/demo`, `/help` or an explicit
+project command; ambiguous input without an opted-in conversation profile
+cannot trigger a provider. Project actions retain separate review and approvals.
 Connection inspection is separate from model generation: `./blusil models
 status` reads the profiles without probing, and `./blusil models status --probe`
 checks explicitly configured localhost endpoints and supported official CLI

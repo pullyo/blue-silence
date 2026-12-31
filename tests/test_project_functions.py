@@ -178,11 +178,15 @@ class FunctionEdits(unittest.TestCase):
     def test_sol_cli_two_exact_functions_consent_preview_cancel(self):
         self.pair_fixture()
         cli = Path(__file__).resolve().parents[1]/'blusil'
+        from ownerchef import setup_wizard as setup
+        import os
+        exe=self.root/'codex';exe.write_text('#!/bin/sh\nexit 99\n');exe.chmod(0o700)
+        setup.save_settings(self.root/'cli',dict(schema=setup.SCHEMA,models={r:{'backend':'disabled'} for r in setup.ROLES}|{'code':{'backend':'codex-sol','executable':str(exe),'model':'gpt-6.2-sol'}},workspace=None,project_policy='approved-copy',network_enabled=False,automatic_api_fallback=False))
         proc = subprocess.run([sys.executable, '-B', str(cli), '--state', str(self.root/'cli'),
             'project', 'parallel-plan', str(self.repo), '--output-dir', str(self.out),
             '--file', 'calc.py', '--file', 'label.py', '--request', 'change total and label_text',
             '--file-function', 'calc.py=total', '--file-function', 'label.py=label_text'],
-            input='NO\n', text=True, capture_output=True, timeout=15)
+            input='NO\n', text=True, capture_output=True, timeout=15,env=os.environ|{'PATH':str(self.root)+os.pathsep+os.environ['PATH']})
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(json.loads(proc.stdout)['status'], 'CANCELLED')
         self.assertIn('return a+b', proc.stderr)

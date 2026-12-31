@@ -70,6 +70,8 @@ class SetupMenuPTYTests(unittest.TestCase):
     def test_arrow_selects_role_and_policy_then_explicit_save(self):
         self.wait_for('↑↓ 선택')
         self.send(b'\x1b[B')
+        self.wait_for('❯ Saku-27B-4bit')
+        self.send(b'\x1b[B')
         self.wait_for('❯ Saku-35B-4bit')
         self.send(b'\r')
         for step in ('04 / 09','05 / 09','06 / 09'):
@@ -107,8 +109,8 @@ class SetupMenuPTYTests(unittest.TestCase):
         self.wait_for('↑↓ 선택')
         for i in range(12):
             self.send(b'\x1b[B')
-            self.wait_for(f'{i+4} / 21')
-        self.assertIn('❯ Z-Model-11'.encode(),self.buf)
+            self.wait_for(f'{i+2} / 21')
+        self.assertIn('❯ Z-Model-09'.encode(),self.buf)
         self.send(b'\x1b')
         self.wait_for('기존 설정 유지')
         self.assertFalse(self.state.exists())

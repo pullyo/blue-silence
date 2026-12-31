@@ -140,11 +140,11 @@ class ModelConnectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             setup.infer_for(self.state, "code")(b"{}")
 
-    def test_missing_model_and_chat_role_never_change_settings(self):
+    def test_missing_model_and_invalid_role_never_change_settings(self):
         port = self.server(b'{"data":[{"id":"available"}]}')
         before = (self.state / setup.FILE).read_bytes()
         self.cli("connect-local", "code", "--port", str(port), "--model", "missing", code=2)
-        self.cli("connect-local", "chat", "--port", str(port), "--model", "available", code=2)
+        self.cli("connect-local", "invalid", "--port", str(port), "--model", "available", code=2)
         self.assertEqual((self.state / setup.FILE).read_bytes(), before)
         self.assertEqual(len(self.requests), 1)
 

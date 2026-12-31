@@ -373,9 +373,9 @@ class ProjectSolTests(unittest.TestCase):
             self.assertIn(b'return a-b', packets[0])
             return 'YES'
 
-        with patch('ownerchef.codex_sol.CodexTransport') as cli:
+        with patch('ownerchef.codex_sol.CodexTransport') as cli, patch('ownerchef.model_connections.shutil.which',return_value=sys.executable):
             cli.return_value.side_effect = repair_send
-            repair = work.repair_plan(self.db, failed['id'], ['calc.py'], 'fix calc.py', confirm=consent)
+            repair = work.repair_plan(self.db, failed['id'], ['calc.py'], 'fix calc.py', confirm=consent,executable=sys.executable)
         self.assertEqual([set(x) for x in model_packets],
                          [{'path','source','goal'},{'goal','changes','candidate_sha256'}])
         with self.assertRaises(ValueError):
@@ -393,10 +393,8 @@ class ProjectSolTests(unittest.TestCase):
                                  str(self.repo), '--output-dir', str(self.out), '--file', 'calc.py',
                                  '--request', 'multiply in calc.py'],
                                 input='NO\n', text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)['status'], 'CANCELLED')
-        self.assertIn('OpenAI', result.stderr)
-        self.assertIn('return a+b', result.stderr)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn('CODEX_PROFILE_REQUIRED', result.stderr)
         cfg = dict(schema=setup.SCHEMA, models={role: {'backend': 'disabled'} for role in setup.ROLES},
                    workspace=None, project_policy='approved-copy', network_enabled=False,
                    automatic_api_fallback=False)
@@ -532,6 +530,10 @@ class SolCliWorkflowTests(unittest.TestCase):
                             'OPENAI_API_KEY': 'must-not-pass', 'OPENAI_BASE_URL': 'must-not-pass',
                             'CODEX_HOME': 'must-not-pass', 'NODE_OPTIONS': 'must-not-pass'}
         state = self.root/'cli-state'
+        from ownerchef import setup_wizard as setup
+        setup.save_settings(state,dict(schema=setup.SCHEMA,
+            models={r:{'backend':'disabled'} for r in setup.ROLES}|{'code':{'backend':'codex-sol','executable':str(executable),'model':'gpt-6.2-sol'}},
+            workspace=None,project_policy='approved-copy',network_enabled=False,automatic_api_fallback=False))
 
         def invoke(*args, answer='', code=0):
             result = subprocess.run([str(cli), '--state', str(state), 'project', *map(str,args)],

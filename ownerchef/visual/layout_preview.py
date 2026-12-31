@@ -36,14 +36,14 @@ def render(state,width=100,height=28):
    "","  "+tone("요청 → 계획 → 실행 → 독립 검수",BLUE),
    "  "+tone("어떤 작업을 함께 진행할까요?",WHITE)])
  elif state=="chat":
-  rows.extend(["  "+tone("모델",MUTED)+"  사쿠  ·  "+tone("작업 공간",MUTED)+"  demo-project  ·  "+tone("정책",MUTED)+"  계획만",
+  rows.extend(["  "+tone("모델",MUTED)+"  Codex  ·  "+tone("작업 공간",MUTED)+"  demo-project  ·  "+tone("정책",MUTED)+"  계획만",
    "","  "+tone("YOU", "1;"+BLUE),"  이 프로젝트의 테스트 실패 원인을 찾아줘.",
    "","  "+tone("BLUSIL","1;"+WHITE),"  관련 코드와 실패한 테스트를 먼저 살펴볼게요.",
    "  원본 파일을 수정하기 전에는 변경 범위와 검수 방법을 보여드릴게요.",
    "","  "+tone("YOU","1;"+BLUE),"  수정하지 말고 원인 분석만 해줘.",
    "","  "+tone("BLUSIL","1;"+WHITE),"  알겠어요. 이번 작업은 읽기 전용으로 진행할게요."])
  else:
-  rows.extend(["  "+tone("모델",MUTED)+"  사쿠  ·  "+tone("작업 공간",MUTED)+"  demo-project  ·  "+tone("정책",MUTED)+"  계획만",
+  rows.extend(["  "+tone("모델",MUTED)+"  Codex  ·  "+tone("작업 공간",MUTED)+"  demo-project  ·  "+tone("정책",MUTED)+"  계획만",
    "","  "+tone("YOU","1;"+BLUE),"  테스트 실패 원인을 조사하고 해결 방법을 정리해줘.",
    "","  "+tone("BLUSIL","1;"+WHITE),"  3개 작업으로 나눠 확인하고 있어요.",
    "","  "+tone("작업 진행", "1;"+BLUE)+"  "+tone("2 / 3 완료",MUTED),

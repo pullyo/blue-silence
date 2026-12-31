@@ -129,9 +129,24 @@ For coding work, the implemented option is **Codex Sol** (`gpt-6.2-sol`). In an 
 ./blusil --state "$work/setup-state" setup --show
 ```
 
-Choose the preferred language, leave unavailable roles disabled, and select **Codex Sol** in the code step (the `s` option in the plain menu). It requires an existing executable on the local path. The ordinary Codex CLI and Claude Code options store only `pending-adapter` profiles; those generic CLI profiles cannot perform inference. A registered loopback specialist has a separate [explicit answer-only command](model-connections.md#request-a-text-only-local-specialist-answer), not project/tool execution. Do not mistake an executable path or profile save for execution support. The conversation role is Saku only or disabled.
+Choose a language and **Codex project work**. The existing executable path is verified as a local file, not authenticated; supported model `gpt-6.2-sol` and medium reasoning are fixed. Select an explicit Git worktree and existing separate output directory, choose a policy, and save with `YES`. No conversation model or MLX Python is required. The optional advanced settings and explicit [answer-only loopback commands](model-connections.md#request-a-text-only-local-specialist-answer) are separate from project execution. Legacy profiles remain compatible without automatic selection. No natural-language input automatically invokes Codex without an explicit work route.
 
 If using Codex Sol for actual external work, the installed official CLI must report `Logged in using ChatGPT` and support the required disabled-feature and ephemeral/read-only flags. Authentication is checked by BluSil only after explicit external transfer consent; existing login and feature compatibility are not tested by the offline steps here. Provider requests can consume service usage. There is no automatic fallback to an API key or paid adapter.
+
+### From the main shell (unreleased source)
+
+Choose an active code profile in `setup` (Codex Sol or explicitly configured
+local MLX). Enter `/work` in `blusil shell`. If the workspace is unset, choose an
+existing Git root, a separate existing output directory and execution policy.
+Review the workspace and profile, then type YES to select the session without calling a model.
+Enter a goal naming the tracked file and function if possible. Confirm scope
+planning; Codex's exact external input preview still requires its own YES,
+then edit copy and tests each require separate approval. With a local profile,
+the goal prompt explicitly authorizes bounded local model context instead.
+No automatic fallback to a pending profile or another model is performed.
+Use `/back` to return to the main shell, or `/work` again after settings change.
+Ordinary text outside the work session never silently chooses a workspace;
+explicitly selected legacy local conversation continues to work as before.
 
 ### A no-transfer Codex proposal preview
 

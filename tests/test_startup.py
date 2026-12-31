@@ -12,6 +12,18 @@ class StartupTests(unittest.TestCase):
             self.assertEqual(len(rows),h-2)
             self.assertTrue(all(cells(r)<w for r in self.plain(rows)))
 
+    def test_no_model_and_explicit_legacy_chat_have_distinct_guidance(self):
+        for language, optional, configured in (('ko','자연어 대화는 선택 사항','자연어로 작업을 요청'),
+                                                ('en','Natural-language chat is optional','Ask for work in natural language')):
+            with self.subTest(language=language):
+                rows=' '.join(self.plain(render(120,30,language,None,None,[],0)))
+                self.assertIn(optional,rows)
+                self.assertIn('/help',rows)
+                cfg={'models':{'chat':{'backend':'local','model':'/fixture/Saku'}}}
+                rows=' '.join(self.plain(render(120,30,language,cfg,None,[],0)))
+                self.assertIn(configured,rows)
+                self.assertNotIn(optional,rows)
+
     def test_actual_metadata_and_no_secrets(self):
         cfg={'models':{'chat':{'backend':'local','model':'/private/Saku-35B','python':'/private/secret-python'},'code':{'backend':'api-pending','env':'SECRET_KEY'}},'workspace':{'root':'/private/source','output':'/private/copy'},'project_policy':'approved-copy'}
         text='\n'.join(self.plain(render(100,30,'ko',cfg,None,['hwpx-edit','registered-test'],1)))

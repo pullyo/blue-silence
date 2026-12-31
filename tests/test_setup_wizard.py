@@ -77,7 +77,7 @@ class SetupWizardTests(unittest.TestCase):
         transcript='\n'.join(self.messages)
         pages=transcript.split('\x1b[2J\x1b[H')[1:]
         self.assertEqual(len(pages),9)
-        for page,label in zip(pages,('모델 폴더','MLX Python','사쿠 대화 모델 버전',
+        for page,label in zip(pages,('모델 폴더','MLX Python','기본 대화 (선택 사항)',
                 '코딩·프로젝트','문서','추론·도구 계획','프로젝트 작업 공간',
                 '프로젝트 실행 권한','저장 전 확인')):
             self.assertIn(label,page)
@@ -102,11 +102,11 @@ class SetupWizardTests(unittest.TestCase):
         self.assertIn('\x1b[?1049l','\n'.join(self.messages))
         self.assertFalse(self.state.exists())
 
-    def test_defaults_saku_chat_and_existing_specialist(self):
+    def test_defaults_chat_disabled_and_explicit_legacy_specialist(self):
         result=self.wizard(['','','','','','','','1','YES'])
         self.assertEqual(result['status'],'SAVED')
         cfg=setup.load_settings(self.state)
-        self.assertEqual(cfg['models']['chat']['model'],str(self.saku))
+        self.assertEqual(cfg['models']['chat'],{'backend':'disabled'})
         for role in ('code','document','reasoning'):
             self.assertEqual(cfg['models'][role]['model'],str(self.gemma))
         f=self.state/'settings.json'
@@ -149,7 +149,7 @@ class SetupWizardTests(unittest.TestCase):
             setup.chat(self.state,'안녕')
 
     def test_configuration_cannot_force_non_saku_chat(self):
-        cfg=self.wizard(['','','','','','','','1','YES'])['settings']
+        cfg=self.wizard(['','','1','','','','','1','YES'])['settings']
         cfg['models']['chat']['model']=str(self.gemma)
         with self.assertRaises(ValueError):
             setup.save_settings(self.state,cfg)
@@ -167,7 +167,7 @@ class SetupWizardTests(unittest.TestCase):
         self.legacy['model']=str(alias)
         self.wizard(['','','','','','','','1','YES'])
         cfg=setup.load_settings(self.state)
-        self.assertEqual(cfg['models']['chat']['model'],str(self.saku))
+        self.assertEqual(cfg['models']['chat'],{'backend':'disabled'})
         self.assertEqual(cfg['models']['code']['model'],str(self.gemma))
 
     def test_provider_choices_pending_and_no_secret_collection(self):

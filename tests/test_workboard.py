@@ -20,7 +20,8 @@ class WorkboardTests(unittest.TestCase):
             state = Path(d) / "state"
             out = self.run_shell(state, "\n/exit\n")
             self.assertFalse(state.exists())
-        self.assertIn("자연어", out)
+        self.assertIn("/work · 프로젝트 선택", out)
+        self.assertNotIn("자연어로 작업을 요청하세요.", out)
         self.assertNotIn("검수 통과 (VERIFIED)", out)
 
     def test_explicit_demo_shows_real_board_phases(self):
