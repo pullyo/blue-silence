@@ -156,9 +156,55 @@ Expected lifecycle: `READY_TO_VERIFY → VERIFIED`. Two ready mock cards can run
 
 ## Architecture
 
-For the latest implemented workflow and optional receipt-bound recovery audit, see the [Stage 8 architecture](docs/stage8-architecture.ko.md). The following diagrams explain the existing responsibilities and recovery loop.
+### Implemented Stage 8 project workflow
 
-### Adaptive Recovery (selective feedback loop)
+The diagram below maps the restricted real-project Codex proposal path. The default path independently reviews the proposed change **before** copy and testing. The bounded verification-first option uses preflight before separately approved copying and trusted tests, then requires post-test review. A test pass is evidence, not automatic adoption.
+
+```mermaid
+flowchart TB
+    U["User request / Steering"] --> H["Context Retrieval<br/>Read-only snapshot, relations and risk"]
+    H --> P["Task Planner<br/>Task cards and explicit write scope"]
+    P --> O{"Orchestrator<br/>Approve model input and scope"}
+    O -->|Approved| W["Execution Engine<br/>Scoped proposal, optional independent workers"]
+    O -->|Denied| B["Blocked / paused"]
+    W --> D{"Selected review policy"}
+    D -->|Default| V{"Independent proposal review"}
+    D -->|Opt-in, bounded| F["Verification-first preflight"]
+    V -->|Reject| B
+    V -->|Accept| A{"Separate copy approval"}
+    F -->|Eligible| A
+    F -->|Unresolved risk| B
+    A -->|Approved| C["Verified copy<br/>Original preserved; manifest checked"]
+    A -->|Denied| B
+    C --> X{"Separate trusted-test approval"}
+    X -->|Approved| T["Run tests<br/>Bind receipts to exact candidate"]
+    X -->|Denied| B
+    T -->|Fail| R["Bounded repair from failure receipt"]
+    R -->|New scope and approval| O
+    T -->|Incomplete| B
+    T -->|Pass| E["Recorded test evidence"]
+    E --> Q{"Additional review required?"}
+    Q -->|Yes| J["Independent post-test review<br/>Await decision"]
+    Q -->|No| K["Evidence available<br/>Separate adoption decision"]
+    J -->|Accept| K
+    J -->|Reject or unresolved| B
+    E -.->|Optional before/after audit| I["Same attested tests, parent-child receipts<br/>Await independent review"]
+    I -.-> J
+    O -.-> S[("SQLite state / approvals / review budgets")]
+    T -.-> S
+    classDef control stroke:#58a6ff,stroke-width:2px;
+    classDef check stroke:#3fb950,stroke-width:2px;
+    classDef hold stroke:#d29922,stroke-width:2px;
+    classDef optional stroke:#8c959f,stroke-dasharray:5 3;
+    class O,A,X control;
+    class V,T,E,J,K check;
+    class B,R hold;
+    class F,I,S optional;
+```
+
+Dashed connections identify optional audit and state records rather than an automatically autonomous loop. The synthetic mock-worker path remains separately supported; no OS sandbox or general autonomous execution is claimed. See [Stage 8 implementation details](docs/stage8-architecture.ko.md).
+
+### Adaptive Recovery (original design / integration goal)
 
 **Context Retrieval → Task Planner → Orchestrator → Execution Engine → Independent Verifier → Result**
 

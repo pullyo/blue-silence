@@ -156,9 +156,55 @@ state="$(mktemp -d)/state"
 
 ## 구조
 
-최신 구현 경로와 선택적인 영수증 기반 복구 감사는 [Stage 8 작업 구조](docs/stage8-architecture.ko.md)를 참고하세요. 아래의 기존 구조도는 각 책임 계층과 복구 흐름을 설명합니다.
+### Stage 8 실제 구현 구조
 
-### Adaptive Recovery (선택적 피드백 루프)
+아래 그림은 제한된 실제 프로젝트의 Codex 수정 제안 경로입니다. 기본 경로는 **복사와 테스트 전에 독립 수정안 검수**를 거칩니다. 선택 가능한 제한적 검증 우선 경로는 사전 검사 후 별도 복사 승인과 신뢰 테스트를 거치고, 테스트 후 검수가 필요합니다. 테스트 통과는 증거이며 자동 채택을 의미하지 않습니다.
+
+```mermaid
+flowchart TB
+    U["사용자 요청 / Steering"] --> H["문맥 탐색 · Context Retrieval<br/>읽기 전용 스냅샷·관계·위험"]
+    H --> P["작업 계획 · Task Planner<br/>작업 카드와 명시적 쓰기 범위"]
+    P --> O{"실행 통제 · Orchestrator<br/>모델 입력과 범위 승인"}
+    O -->|승인| W["실행 엔진 · Execution Engine<br/>범위 제한 제안, 선택적 독립 작업자"]
+    O -->|거절| B["차단 / 일시 중지"]
+    W --> D{"선택한 검수 방식"}
+    D -->|기본| V{"독립 수정안 검수"}
+    D -->|제한적 선택 기능| F["검증 우선 사전 검사"]
+    V -->|거절| B
+    V -->|승인| A{"별도 복사 승인"}
+    F -->|조건 충족| A
+    F -->|위험 미해결| B
+    A -->|승인| C["검증된 복사본<br/>원본 보존·변경 목록 검증"]
+    A -->|거절| B
+    C --> X{"신뢰하는 테스트 별도 승인"}
+    X -->|승인| T["테스트 실행<br/>정확한 후보에 영수증 연결"]
+    X -->|거절| B
+    T -->|실패| R["실패 영수증 기반 제한적 복구"]
+    R -->|새 범위 및 승인| O
+    T -->|불완전| B
+    T -->|통과| E["테스트 증거 기록"]
+    E --> Q{"추가 독립 검수 필요?"}
+    Q -->|필요| J["테스트 후 독립 검수<br/>판정 대기"]
+    Q -->|불필요| K["증거 확보<br/>채택은 별도 결정"]
+    J -->|승인| K
+    J -->|거절 또는 미해결| B
+    E -.->|선택적 복구 전후 감사| I["동일하게 확인된 테스트 목록·부모 자식 영수증<br/>독립 검수 대기"]
+    I -.-> J
+    O -.-> S[("SQLite 상태 / 승인 / 검수 예산")]
+    T -.-> S
+    classDef control stroke:#58a6ff,stroke-width:2px;
+    classDef check stroke:#3fb950,stroke-width:2px;
+    classDef hold stroke:#d29922,stroke-width:2px;
+    classDef optional stroke:#8c959f,stroke-dasharray:5 3;
+    class O,A,X control;
+    class V,T,E,J,K check;
+    class B,R hold;
+    class F,I,S optional;
+```
+
+점선은 선택적 감사 및 상태 기록을 나타내며 자동 자율 실행을 뜻하지 않습니다. 합성 모의 작업자 경로는 별도로 지원합니다. OS 샌드박스나 범용 자율 실행은 보장하지 않습니다. [Stage 8 구현 상세](docs/stage8-architecture.ko.md)
+
+### Adaptive Recovery (기존 설계·통합 목표)
 
 **Context Retrieval → Task Planner → Orchestrator → Execution Engine → Independent Verifier → 완료**
 
