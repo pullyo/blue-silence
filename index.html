@@ -1158,6 +1158,56 @@ footer.apple-footer {
 .site-v2 .picker-card > *,.site-v2 .cmd-chip { min-width:0; max-width:100%; }
 .site-v2 .cmd-chip code { white-space:normal; overflow-wrap:anywhere; word-break:break-word; overflow:visible; min-width:0; }
 @media(max-width:850px) { .site-v2 .picker-card { grid-template-columns:minmax(0,1fr); padding:22px; } }
+
+/* Seamless second story beat: only the statement occupies a full screen. */
+section.intro-statement {
+  min-height:calc(100vh - 44px);
+  min-height:calc(100svh - 44px);
+  padding:72px 24px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  border-top:0;
+  background:radial-gradient(ellipse 65% 58% at 50% 48%, #1b2029 0%, #0e1015 58%, #000 100%);
+  color:#f5f5f7;
+  scroll-margin-top:44px;
+}
+.intro-statement .statement-inner {
+  width:100%;
+  max-width:1050px;
+}
+.intro-statement h2 {
+  margin:0 0 32px;
+  color:#f5f5f7;
+  font-size:clamp(38px,7.2vw,88px);
+  font-weight:700;
+  letter-spacing:-.05em;
+  line-height:1.14;
+}
+.intro-statement .statement-copy {
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.intro-statement .statement-copy p {
+  font-size:clamp(18px,2.4vw,29px);
+  letter-spacing:-.025em;
+  line-height:1.55;
+  margin:0;
+  color:#c3c8d0;
+}
+.intro-statement .statement-copy p:last-child { color:#eff1f5; }
+.intro-statement .statement-copy strong { color:#92c8ff; font-weight:650; }
+.intro-statement .statement-mobile-break { display:none; }
+section#intro-product { padding:96px 0 88px; }
+@media(max-width:560px) {
+  section.intro-statement { padding:64px 20px; }
+  .intro-statement h2 { font-size:clamp(34px,9.2vw,48px); margin-bottom:25px; }
+  .intro-statement .statement-copy p { font-size:clamp(16px,4.2vw,20px); }
+  .intro-statement .statement-mobile-break { display:inline; }
+  section#intro-product { padding:64px 0; }
+}
 </style>
 </head>
 <body>
@@ -1209,14 +1259,18 @@ footer.apple-footer {
   </div>
 </header>
 
-<section id="intro" class="intro-band">
-  <div class="wrap-wide reveal">
-    <h2 class="intro-answer">믿지 말고, 확인하세요.</h2>
-    <div class="intro-answer-tiers">
-      <p class="intro-tier intro-tier-lead">그래서 만들었습니다.</p>
-      <p class="intro-tier">말로 끝내지 않고 원본을 보존하고,</p>
-      <p class="intro-tier intro-tier-end">실행 증거로 확인하는 AI 작업 하네스 <strong>blue-silence</strong>.</p>
+<section id="intro" class="intro-band intro-statement" aria-labelledby="intro-statement-title">
+  <div class="statement-inner reveal">
+    <h2 id="intro-statement-title">그래서 만들었습니다.</h2>
+    <div class="statement-copy">
+      <p>말로 끝내지 않고 원본을 보존하고,</p>
+      <p>실행 증거로 확인하는 AI 작업 하네스<br class="statement-mobile-break"> <strong>blue-silence.</strong></p>
     </div>
+  </div>
+</section>
+
+<section id="intro-product" class="intro-band">
+  <div class="wrap-wide reveal">
     <div class="mascot-dialogue">
       <button type="button" class="hero-mascot-btn" id="mascot-click-btn" aria-label="블루씰 상태 전환">
         <img id="hero-mascot" class="hero-mascot pixel" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAR4AAADqCAYAAAB0vSptAAAEWklEQVR4nO3dv4pWRxyA4aMI6bXWRlJuUFAL8QYsRLCwC7kBiQFbrdZWUPAGxF5YtsgdbKEWi1uGbcR2LyCVuYIEzhDfbzw+Tz/M8P15mebHLAsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8O2d2/UBmMPVe6++FvucHj72m2M5v+sDAD8e4QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyBnYG1QNVV66drvYZnPOjo+SfQy9jnHjAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+Qu7DrA8xgZOCzGt7c//1Gss+Ij1/+3vUR/tVBttP6347BUjceYAeEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gt7kh0Wrgc+bhTZbl/oO9ZJ+xYVSDpW48QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFyUw+eGfjs3LnY7PPy07yvj1YO3p2sXnN2fLR6zcyDpW48QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFyU78kOjLwOfKC5McvBhfvXPxp10f4YYz8RkdeLD09HFgUceMBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLCA+SEB8gJD5DLhkRHXgWl44XP7Rn5z1Wvj7rxADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfITf2S6Nb88cv61zoNb47xWc/NjQfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QM6QaOjy9YfJPk/evE32mZnPem5uPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcoZEJ2cIseOz7rjxADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfIndv1Af7LrWcfvq5dc//B3rc4ynflxW+/rl5TDUjOfLaZHbw7Wb3m/f7Naf/fbjxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLTDpEty7Jcvfdq9ZDopWu3V+/z896V1Wu25s/nj5J97j59newzs79OPq9ec3Z8tHrN6eHjaf/fbjxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLTDpGNMlhKycDnGDceICc8QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AC5C7s+wP9tbJhu/WBpxTDqmJHhzREGPse48QA54QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyG1uSHTE1gZLGRveHGHgc4wbD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxATniAnAG30K1nH5LB0vf7Nzf1vfrctseNB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxA7h876InmjYdN8QAAAABJRU5ErkJggg==" alt="블루씰 픽셀 마스코트">
