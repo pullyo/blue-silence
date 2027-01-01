@@ -30,6 +30,21 @@ uvx --from 'blue-silence==0.1.0' blusil-demo
 
 No model or API key is required for the mock-worker demo. [PyPI 0.1.0](https://pypi.org/project/blue-silence/0.1.0/)
 
+## Stage 8: evidence-first project work (review branch)
+
+The latest review branch extends blue-silence from a bounded proposal runner into a more explicit project workflow. It keeps model output, approval, execution evidence and final review separate.
+
+| Step | What the harness does |
+| --- | --- |
+| Understand and plan | Inspect relevant files, dependencies and risk; preview a bounded write scope before any change. |
+| Propose and isolate | Run scoped model proposals, with optional parallel work for explicitly independent tasks. Copy only the approved candidate; preserve the original. |
+| Test and recover | Bind trusted test receipts to the candidate. On failure, prepare a scoped repair from the recorded failure. An optional before/after audit checks the same operator-attested test set and still requires independent review. |
+| Review and control cost | Keep independent review, opt-in review-trial budgets and inspectable delegation state; optional review experiments and external delegation need explicit consent. |
+
+**Verified implementation:** at source commit [`d1d8393`](https://github.com/pullyo/blue-silence/commit/d1d8393ff02a8eb8a48d587b4a528ddfdd67bcfe), all 893 Python tests passed locally on each of Python 3.11 and 3.14, both Rust scheduler tests passed, and [GitHub Actions passed all four OS/Python jobs](https://github.com/pullyo/blue-silence/actions/runs/53104958792). These checks validate software behavior, not model accuracy or end-to-end token savings. A comparable Terminal-Bench performance result has not yet been established.
+
+This is an **unreleased review-branch implementation**, not a change to the published PyPI 0.1.0 package. See [Stage 8 architecture (Korean)](docs/stage8-architecture.ko.md), [Stage 7 review budget and delegation (Korean)](docs/stage7.ko.md), and [Stage 6 review experiments (Korean)](docs/review-v2.ko.md). The offline core requires no model.
+
 ## Real Codex run: catch a failure, repair, verify
 
 <div align="center">
@@ -54,7 +69,7 @@ uvx --from 'blue-silence==0.1.0' blusil-demo
 
 The first package fetch may require internet access; the demonstration itself uses mock workers locally.
 
-The published v0.1.0 package is immutable. New pending-provider answer/project features and contract-aware Codex review described below are **unreleased source-checkout features**, not claims about that PyPI wheel. Use a current reviewed checkout to try them.
+The published v0.1.0 package is immutable. The Stage 8 workflow and new pending-provider answer/project features and contract-aware Codex review described below are **unreleased source-checkout features**, not claims about that PyPI wheel. See the [current review branch](https://github.com/pullyo/blue-silence/tree/stage8-final-review) to try them.
 
 The offline demo deliberately rejects a wrong result, repairs only the failed work and its dependent card, and verifies the new snapshot. **No model, API key or paid service is required for this demo.**
 
@@ -146,7 +161,55 @@ Expected lifecycle: `READY_TO_VERIFY → VERIFIED`. Two ready mock cards can run
 
 ## Architecture
 
-### Adaptive Recovery (selective feedback loop)
+### Implemented Stage 8 project workflow
+
+The diagram below maps the restricted real-project Codex proposal path. The default path independently reviews the proposed change **before** copy and testing. The bounded verification-first option uses preflight before separately approved copying and trusted tests, then requires post-test review. A test pass is evidence, not automatic adoption.
+
+```mermaid
+flowchart TB
+    U["User request / Steering"] --> H["Context Retrieval<br/>Read-only snapshot, relations and risk"]
+    H --> P["Task Planner<br/>Task cards and explicit write scope"]
+    P --> O{"Orchestrator<br/>Approve model input and scope"}
+    O -->|Approved| W["Execution Engine<br/>Scoped proposal, optional independent workers"]
+    O -->|Denied| B["Blocked / paused"]
+    W --> D{"Selected review policy"}
+    D -->|Default| V{"Independent proposal review"}
+    D -->|Opt-in, bounded| F["Verification-first preflight"]
+    V -->|Reject| B
+    V -->|Accept| A{"Separate copy approval"}
+    F -->|Eligible| A
+    F -->|Unresolved risk| B
+    A -->|Approved| C["Verified copy<br/>Original preserved; manifest checked"]
+    A -->|Denied| B
+    C --> X{"Separate trusted-test approval"}
+    X -->|Approved| T["Run tests<br/>Bind receipts to exact candidate"]
+    X -->|Denied| B
+    T -->|Fail| R["Bounded repair from failure receipt"]
+    R -->|New scope and approval| O
+    T -->|Incomplete| B
+    T -->|Pass| E["Recorded test evidence"]
+    E --> Q{"Additional review required?"}
+    Q -->|Yes| J["Independent post-test review<br/>Await decision"]
+    Q -->|No| K["Evidence available<br/>Separate adoption decision"]
+    J -->|Accept| K
+    J -->|Reject or unresolved| B
+    E -.->|Optional before/after audit| I["Same attested tests, parent-child receipts<br/>Await independent review"]
+    I -.-> J
+    O -.-> S[("SQLite state / approvals / review budgets")]
+    T -.-> S
+    classDef control stroke:#58a6ff,stroke-width:2px;
+    classDef check stroke:#3fb950,stroke-width:2px;
+    classDef hold stroke:#d29922,stroke-width:2px;
+    classDef optional stroke:#8c959f,stroke-dasharray:5 3;
+    class O,A,X control;
+    class V,T,E,J,K check;
+    class B,R hold;
+    class F,I,S optional;
+```
+
+Dashed connections identify optional audit and state records rather than an automatically autonomous loop. The synthetic mock-worker path remains separately supported; no OS sandbox or general autonomous execution is claimed. See [Stage 8 implementation details](docs/stage8-architecture.ko.md).
+
+### Adaptive Recovery (original design / integration goal)
 
 **Context Retrieval → Task Planner → Orchestrator → Execution Engine → Independent Verifier → Result**
 

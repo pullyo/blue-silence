@@ -170,7 +170,17 @@ class ProjectWorkTests(unittest.TestCase):
         # actual child PID as well; a zombie, if not yet reaped by init, is dead.
         deadline=time.monotonic()+2
         while True:
-            live=subprocess.run(['ps','-p',str(child_pid),'-o','stat='],capture_output=True,text=True).stdout.strip()
+            try:
+                live=subprocess.run(['ps','-p',str(child_pid),'-o','stat='],capture_output=True,text=True).stdout.strip()
+            except (FileNotFoundError, PermissionError):
+                # Some hosts prohibit launching ps. Require the exact child PID
+                # to disappear there, retaining the late-write and receipt checks.
+                try:
+                    os.kill(child_pid, 0)
+                except ProcessLookupError:
+                    live=''
+                else:
+                    live='present'
             if not live or live.startswith('Z') or time.monotonic()>=deadline:
                 break
             time.sleep(.02)
@@ -213,6 +223,147 @@ class ProjectWorkTests(unittest.TestCase):
                 self.assertEqual(work.cli(args),{'status':'FIXTURE'})
         finally:
             signal.signal(signal.SIGINT,initial)
+
+    def _large_local_fixture(self):
+        # Complete, unique, independently editable functions whose combined
+        # JSON packet, including scope metadata, exceeds the existing 8k cap.
+        padding = "".join("    # " + ("x" * 120) + "\n" for _ in range(29))
+        (self.repo/"calc.py").write_text("def total(a,b):\n" + padding + "    return a+b\n" + "#"*600 + "\n")
+        (self.repo/"label.py").write_text("def label():\n" + padding + '    return "old"\n' + '#' * 600 + '\n')
+        (self.repo/"tests/test_calc.py").write_text(
+            'import unittest\nfrom calc import total\nfrom label import label\n'
+            'class T(unittest.TestCase):\n    def test_total(self):\n'
+            '        self.assertEqual(total(2,3),6)\n'
+            '        self.assertEqual(label(),"new")\n')
+        return ['calc.py','label.py'], ['calc.py=total','label.py=label']
+
+    def test_independent_large_local_proposals_are_bounded_and_verified(self):
+        from ownerchef import project_work as work
+        paths, functions = self._large_local_fixture()
+        seen = []
+        def infer(payload):
+            self.assertLessEqual(len(payload),8000)
+            packet=json.loads(payload)
+            self.assertEqual(len(packet['project_edit_scope']),1)
+            entry=packet['project_edit_scope'][0]
+            path=entry['path']
+            seen.append((path,len(payload)))
+            from ownerchef import project_scope
+            self.assertEqual(entry['source'].encode(),project_scope.window(
+                (self.repo/path).read_bytes(),entry['scope']))
+            self.assertIn('x'*120,entry['source'])
+            before,after=('return a+b','return a*b') if path=='calc.py' else ('"old"','"new"')
+            self.assertIn(before,entry['source'])
+            return json.dumps({'calls':[{'tool':'project.replace','arguments':
+                              {'path':path,'before':before,'after':after}}]})
+        with self.assertRaisesRegex(ValueError,'project edit input budget exceeded'):
+            work.create(self.db,self.repo,self.out,paths,'update total and label',
+                        infer=infer)
+        self.assertEqual(seen,[])
+        job=work.create(self.db,self.repo,self.out,paths,'update total and label',
+                        infer=infer,independent=True,file_functions=functions)
+        self.assertEqual(job['status'],'WAITING_APPROVAL')
+        self.assertEqual([path for path,_ in seen],paths)
+        self.assertEqual(job['plan']['model_input_bytes'],sum(size for _,size in seen))
+        self.assertFalse(job['plan']['local_batch']['independent_model_verified'])
+        self.assertEqual(job['plan']['local_batch']['snapshot_sha256'],job['plan']['snapshot_sha256'])
+        result=work.run(self.db,job['id'],job['approval'])
+        self.assertEqual(result['status'],'VERIFIED_COPY')
+        self.assertEqual(work.test_run(self.db,job['id'],result['test_approval'],
+                                      trusted=True)['status'],'TESTS_PASSED')
+        self.assertIn('return a+b',(self.repo/'calc.py').read_text())
+
+    def test_independent_large_local_proposals_reject_dependency_and_cross_path(self):
+        from ownerchef import project_work as work
+        paths, functions=self._large_local_fixture()
+        calc=self.repo/'calc.py'
+        original=calc.read_text()
+        calc.write_text('from label import label\n'+original)
+        calls=[]
+        def infer(payload):
+            calls.append(payload)
+            return json.dumps({'calls':[{'tool':'project.replace','arguments':
+                              {'path':'label.py','before':'"old"','after':'"new"'}}]})
+        with self.assertRaisesRegex(ValueError,'LOCAL_BATCH_DEPENDENCY'):
+            work.create(self.db,self.repo,self.out,paths,'update total and label',
+                        infer=infer,independent=True,file_functions=functions)
+        self.assertEqual(calls,[])
+        calc.write_text(original)
+        with self.assertRaisesRegex(ValueError,'PROJECT_SCOPE_DENIED'):
+            work.create(self.db,self.repo,self.out,paths,'update total and label',
+                        infer=infer,independent=True,file_functions=functions)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(self.db.execute('SELECT count(*) FROM project_jobs').fetchone()[0],0)
+
+    def test_independent_large_local_proposals_stop_on_clarify_or_stale_snapshot(self):
+        from ownerchef import project_work as work
+        paths,functions=self._large_local_fixture()
+        seen=[]
+        def infer(payload):
+            entry=json.loads(payload)['project_edit_scope'][0]
+            seen.append(entry['path'])
+            if entry['path']=='label.py':
+                return json.dumps({'clarify':'A separate dependency is required.'})
+            return json.dumps({'calls':[{'tool':'project.replace','arguments':
+                              {'path':'calc.py','before':'return a+b','after':'return a*b'}}]})
+        result=work.create(self.db,self.repo,self.out,paths,'update total and label',
+                           infer=infer,independent=True,file_functions=functions)
+        self.assertEqual(result['status'],'CLARIFY')
+        self.assertEqual(seen,paths)
+        self.assertEqual(self.db.execute('SELECT count(*) FROM project_jobs').fetchone()[0],0)
+        seen.clear()
+        def stale(payload):
+            result=infer(payload)
+            file=self.repo/'label.py'
+            file.write_text(file.read_text()+'# modified\n')
+            return result
+        with self.assertRaisesRegex(ValueError,'STALE_PROJECT_SNAPSHOT'):
+            work.create(self.db,self.repo,self.out,paths,'update total and label',
+                        infer=stale,independent=True,file_functions=functions)
+        self.assertEqual(seen,['calc.py'])
+        self.assertEqual(self.db.execute('SELECT count(*) FROM project_jobs').fetchone()[0],0)
+
+    def test_independent_large_local_proposal_evidence_cannot_be_stripped_or_resealed(self):
+        from ownerchef import project_work as work
+        paths,functions=self._large_local_fixture()
+        def infer(payload):
+            path=json.loads(payload)['project_edit_scope'][0]['path']
+            before,after=('return a+b','return a*b') if path=='calc.py' else ('"old"','"new"')
+            return json.dumps({'calls':[{'tool':'project.replace','arguments':
+                              {'path':path,'before':before,'after':after}}]})
+        for mutation in ('strip','proof_hash','delete_binding','packet_hash'):
+            with self.subTest(mutation=mutation):
+                job=work.create(self.db,self.repo,self.out,paths,'update total and label',
+                                infer=infer,independent=True,file_functions=functions)
+                with self.db:
+                    if mutation=='strip':
+                        plan=job['plan'].copy()
+                        del plan['local_batch']
+                        raw=work.canonical(plan)
+                        self.db.execute('UPDATE project_jobs SET plan=?,seal=? WHERE id=?',
+                                        (raw.decode(),work.digest(raw),job['id']))
+                    elif mutation=='proof_hash':
+                        self.db.execute("UPDATE project_local_batch_evidence SET proof_sha256=? WHERE job=?",
+                                        ('0'*64,job['id']))
+                    elif mutation=='delete_binding':
+                        self.db.execute("DELETE FROM project_local_batch_evidence WHERE job=?",(job['id'],))
+                    else:
+                        # Even a consistent seal and separate binding cannot
+                        # make a fabricated packet fingerprint valid.
+                        plan=job['plan']
+                        plan['local_batch']['packets'][0]['packet_sha256']='0'*64
+                        raw=work.canonical(plan)
+                        seal=work.digest(raw)
+                        self.db.execute('UPDATE project_jobs SET plan=?,seal=? WHERE id=?',
+                                        (raw.decode(),seal,job['id']))
+                        self.db.execute('UPDATE project_local_batch_evidence SET plan_sha256=?,proof_sha256=? WHERE job=?',
+                                        (seal,work.digest(work.canonical(plan['local_batch'])),job['id']))
+                if mutation=='packet_hash':
+                    self.assertEqual(work.run(self.db,job['id'],job['approval'])['status'],'BLOCKED')
+                else:
+                    with self.assertRaisesRegex(ValueError,'LOCAL_BATCH_EVIDENCE_MISMATCH'):
+                        work.run(self.db,job['id'],job['approval'])
+        self.assertEqual(list(self.out.iterdir()),[])
 
     def test_exact_approval_two_file_copy_and_test(self):
         from ownerchef.project_work import run,status,test_run

@@ -110,9 +110,10 @@ def _baseline(db, root, output, path, function, request, discover, probes, local
     selected = None if discover else scope.select(path, project.files[path], "", function)
     plan = {"schema": "project-copy/v1", "root": str(project.root), "output": str(dest),
             "snapshot_sha256": project.snapshot_sha256, "coverage": project.coverage,
+            "copy_executable_paths": list(project.executable_paths),
             "write_scope": [] if discover else [path], "request": request, "changes": [], "skill": None,
             "test_command": [sys.executable, *work.TEST_COMMAND],
-            "test_scope": "copied indexed files only", "model_input_bytes": 0,
+            "test_scope": "indexed source and bounded copy-only support; omitted files are unavailable", "model_input_bytes": 0,
             "improvement": {"depth": 0, "function": scope.selector(selected) if selected else None}}
     if discover:
         inventory = discovery.scan(project, probes, local_python)
@@ -275,7 +276,7 @@ def improve(db, *, infer, request=None, root=None, output=None, path=None, funct
         meta = {"parent": binding, "function": function, "depth": depth + 1, "attempt": attempt,
                 "suite": {k: proof[k] for k in SUITE}, "diagnosis": diagnosis}
         plan = {k: parent[k] for k in ("schema", "root", "output", "snapshot_sha256", "coverage",
-                                       "test_command", "test_scope")}
+                                       "test_command", "test_scope", "copy_executable_paths")}
         if discover:
             plan["discovery"] = inventory
             meta["located"] = location

@@ -1,10 +1,12 @@
 """Read-only Cake exploration of an explicitly selected local Git worktree.
 
-Only tracked ordinary UTF-8 source files are eligible. Static Python import
+Only bounded tracked source is exposed to models; separately admitted support
+files are copy-only. Static Python import
 edges are observations, never proof of runtime dependencies or write authority.
 No code, scripts, tests, or project commands are executed.
 """
 import ast
+from collections import Counter
 from dataclasses import dataclass
 import os
 from pathlib import Path, PurePosixPath
@@ -28,17 +30,34 @@ PRIVATE = re.compile(r'(^|[._-])(secret[s]?|credential[s]?|password[s]?|token[s]
 class Project:
     root: Path
     files: dict
+    support_files: dict
+    executable_paths: tuple
     symbols: dict
     links: dict
     snapshot_sha256: str
     coverage: dict
 
-def _eligible(path):
+def _safe_path(path):
     p=PurePosixPath(path)
     return (not p.is_absolute() and p.as_posix()==path and len(path.encode('utf-8'))<=512
             and all(x not in {'.','..'} and not x.startswith('.') and not PRIVATE.search(x) for x in p.parts)
-            and p.suffix.lower() in SOURCE_SUFFIXES
             and not any(unicodedata.category(c).startswith('C') for c in path))
+
+def _eligible(path):
+    return _safe_path(path) and PurePosixPath(path).suffix.lower() in SOURCE_SUFFIXES
+
+def _support_kind(path):
+    p=PurePosixPath(path)
+    if not _safe_path(path):
+        return None
+    if (len(p.parts)==1 and p.name in {'LICENSE','NOTICE','COPYING','MANIFEST.in'}
+            or p.name=='Cargo.lock'):
+        return 'metadata'
+    if p.suffix.lower() in {'.gif','.png','.jpg','.jpeg'} and 'assets' in p.parts[:-1]:
+        return 'asset'
+    if not p.suffix:
+        return 'launcher'
+    return None
 
 def _git(root,*args):
     # No inherited Git directory/config overrides or repository hooks.
@@ -52,7 +71,7 @@ def _git(root,*args):
         raise ValueError('select a local Git worktree root within inventory budget')
     return r.stdout
 
-def _read(root,path,*,discovery=False):
+def _read_raw(root,path):
     from .project_scope import MAX_PYTHON
     limit=MAX_PYTHON if path.endswith('.py') else MAX_FILE_BYTES
     # Open each component without following symbolic links (including parent
@@ -74,22 +93,44 @@ def _read(root,path,*,discovery=False):
             after=os.fstat(f.fileno())
             if (before.st_size,before.st_mtime_ns,before.st_ctime_ns)!=(after.st_size,after.st_mtime_ns,after.st_ctime_ns):
                 raise ValueError('STALE_PROJECT_SNAPSHOT')
-        if discovery and not Path(path).suffix and not data.startswith(b'#!'):
+        if len(data)>limit:
             return None
-        if discovery and path.endswith('.gif') and 'assets' in Path(path).parts:
-            return data if len(data)<=limit and data.startswith(b'GIF8') else None
-        if len(data)>limit or b'\0' in data:
-            return None
-        try:
-            text=data.decode('utf-8')
-        except UnicodeError:
-            return None
-        if any(unicodedata.category(c).startswith('C') and c not in '\n\r\t'
-               and not (discovery and path.endswith(".py") and unicodedata.category(c)=="Cn") for c in text):
-            return None
-        return data
+        return data,stat.S_IMODE(after.st_mode)
     finally:
         os.close(fd)
+
+def _text(path,data):
+    if b'\0' in data:
+        return False
+    try:
+        text=data.decode('utf-8')
+    except UnicodeError:
+        return False
+    # Valid unassigned Unicode scalars can appear in Python ranges / literals.
+    # Actual controls, format characters, surrogates and private use stay denied.
+    return not any(unicodedata.category(c).startswith('C') and c not in '\n\r\t'
+                   and not (path.endswith('.py') and unicodedata.category(c)=='Cn') for c in text)
+
+def _read(root,path,*,discovery=False):
+    item=_read_raw(root,path)
+    if item is None:
+        return None
+    data,_=item
+    return data if _text(path,data) and (not discovery or Path(path).suffix or data.startswith(b'#!')) else None
+
+def _support_content(path,kind,data):
+    if kind=='metadata':
+        return _text(path,data)
+    if kind=='launcher':
+        return data.startswith(b'#!') and _text(path,data)
+    if kind=='asset':
+        suffix=PurePosixPath(path).suffix.lower()
+        if suffix=='.gif':
+            return data.startswith((b'GIF87a',b'GIF89a'))
+        if suffix=='.png':
+            return data.startswith(b'\x89PNG\r\n\x1a\n')
+        return data.startswith(b'\xff\xd8\xff')
+    return False
 
 def _module(path):
     parts=list(PurePosixPath(path).with_suffix('').parts)
@@ -99,7 +140,7 @@ def _module(path):
         parts=parts[:-1]
     return '.'.join(parts)
 
-def _graph(files):
+def _graph(files, *, syntax=None):
     symbols={p:[] for p in files}
     links={p:() for p in files}
     modules={}
@@ -110,7 +151,7 @@ def _graph(files):
         if not p.endswith('.py'):
             continue
         try:
-            tree=ast.parse(data)
+            tree=ast.parse(data) if syntax is None else syntax(p, data)
         except (SyntaxError,ValueError,RecursionError):
             continue
         names=[]
@@ -141,13 +182,23 @@ def _graph(files):
         links[p]=tuple(sorted(targets))
     return symbols,links
 
-def load_project(root,*,discovery=False,local_python=False):
+def load_project(root,*,discovery=False,local_python=False,syntax=None):
     root=Path(root).expanduser().resolve(strict=True)
     if not root.is_dir() or Path(os.fsdecode(_git(root,'rev-parse','--show-toplevel').rstrip(b'\n'))).resolve()!=root:
         raise ValueError('select the explicit Git worktree root')
-    raw=_git(root,'ls-files','--cached','-z')
-    paths=sorted(set(os.fsdecode(x) for x in raw.split(b'\0') if x))
-    tracked=len(paths)
+    raw=_git(root,'ls-files','--stage','-z')
+    modes={}
+    for item in raw.split(b'\0'):
+        if not item:
+            continue
+        header,sep,name=item.partition(b'\t')
+        fields=header.split(b' ')
+        path=os.fsdecode(name)
+        if not sep or len(fields)!=3 or fields[2]!=b'0' or path in modes:
+            raise ValueError('ambiguous or unmerged project Git index')
+        modes[path]=fields[0]
+    tracked=len(modes)
+    paths=sorted(modes)
     if discovery and local_python:
         extra=_git(root,'ls-files','--others','--exclude-standard','-z','--','*.py',':(top,glob)*')
         additions=set()
@@ -166,38 +217,78 @@ def load_project(root,*,discovery=False,local_python=False):
     if len(paths)>MAX_TRACKED:
         raise ValueError('project tracked inventory exceeds limit')
     files={}
-    skipped=0
+    support_files={}
+    executable=[]
+    source_executable=[]
+    omitted=Counter()
     size=0
-    for p in paths:
+    source_size=0
+    # Support never consumes the shared budgets ahead of existing source.
+    for p in sorted(paths,key=lambda p:PurePosixPath(p).suffix.lower() not in SOURCE_SUFFIXES):
         try:
             eligible=_eligible(p)
-            if discovery and ((not Path(p).suffix and _eligible(p+".txt")) or
-                              (p.endswith(".gif") and "assets" in Path(p).parts and _eligible(p+".txt"))):
-                eligible=True
+            kind=_support_kind(p)
         except UnicodeError:
             eligible=False
-        if not eligible or len(files)>=MAX_FILES:
-            skipped+=1
+            kind=None
+        # Only explicitly opted-in local Python/shebang discovery can add untracked
+        # content, preserving the old opt-in. New support classes are tracked only.
+        mode=modes.get(p)
+        if mode is not None and mode not in (b'100644',b'100755'):
+            omitted['git_nonregular']+=1
+            continue
+        if mode is None and kind!='launcher':
+            kind=None
+        if not eligible and kind is None:
+            omitted['path_or_unsupported_type']+=1
+            continue
+        if len(files)+len(support_files)>=MAX_FILES:
+            omitted['file_count_limit']+=1
             continue
         try:
-            data=_read(root,p,discovery=discovery)
+            item=_read_raw(root,p)
         except OSError:
-            data=None
-        if data is None or size+len(data)>MAX_TOTAL_BYTES:
-            skipped+=1
+            item=None
+        if item is None:
+            omitted['unavailable_nonregular_or_size_limit']+=1
             continue
-        files[p]=data
+        data,observed_mode=item
+        if eligible and _text(p,data):
+            target=files
+        elif kind and _support_content(p,kind,data):
+            target=support_files
+        else:
+            omitted['invalid_source_or_support_content']+=1
+            continue
+        if size+len(data)>MAX_TOTAL_BYTES:
+            omitted['total_byte_limit']+=1
+            continue
+        target[p]=data
         size+=len(data)
+        if target is files:
+            source_size+=len(data)
+        if mode==b'100755' or (mode is None and discovery and kind=='launcher'):
+            executable.append(p)
+        if observed_mode & 0o111:
+            source_executable.append((p,observed_mode & 0o111))
     if not files:
         raise ValueError('no eligible tracked source files')
-    if len({p.casefold() for p in files})!=len(files):
+    copied=files|support_files
+    if len({p.casefold() for p in copied})!=len(copied):
         raise ValueError('ambiguous case-folded tracked paths')
-    symbols,links=_graph(files)
-    coverage={'tracked':len(paths),'indexed':len(files),'skipped':skipped,'source_bytes':size}
+    symbols,links=_graph(files,syntax=syntax)
+    coverage={'tracked':len(paths),'indexed':len(files),'skipped':sum(omitted.values()),
+              'source_bytes':source_size,'copy_only':len(support_files),'copy_bytes':size,
+              'inventory_version':2,'omission_reasons':dict(omitted),
+              'omitted_test_python':sum(p.startswith('tests/') and p.endswith('.py')
+                                        and p not in files for p in modes)}
     if discovery:
         coverage.update(tracked=tracked,local_python=len(paths)-tracked)
-    seal=digest(canonical(['project-cake/v1',paths,[(p,digest(data)) for p,data in files.items()],coverage]))
-    return Project(root,files,symbols,links,seal,coverage)
+    executable=tuple(sorted(executable))
+    seal=digest(canonical(['project-cake/v2',paths,[(p,digest(data)) for p,data in files.items()],
+                           [(p,digest(data)) for p,data in support_files.items()],executable,
+                           sorted(source_executable),coverage]))
+    return Project(root,files,support_files,executable,symbols,links,seal,coverage)
 
 def _base(p):
     return {'schema':'project-cake/v1','snapshot_sha256':p.snapshot_sha256,
@@ -338,6 +429,12 @@ def configure(parser):
     sub=parser.add_subparsers(dest='project_action',required=True)
     from . import project_work
     project_work.configure(sub)
+    from . import project_review_trial
+    project_review_trial.configure(sub)
+    from . import project_delegate
+    project_delegate.configure(sub)
+    from . import delegation_control
+    delegation_control.configure(sub)
     from . import project_improve
     project_improve.configure(sub)
     session=sub.add_parser('session',help='interactive natural-language selected project session')
@@ -361,10 +458,19 @@ def configure(parser):
             cmd.add_argument('--request',required=True)
 
 def cli(args):
+    from . import delegation_control
+    if args.project_action in delegation_control.ACTIONS:
+        return delegation_control.cli(args)
+    if args.project_action in {'inspect-job','review-preview','review-trial','review-budget','review-budget-set'}:
+        from . import project_review_trial
+        return project_review_trial.cli(args)
     if args.project_action=='improve':
         from .project_improve import cli as improve
         return improve(args)
-    if args.project_action in {'edit-plan','parallel-plan','model-plan','repair-plan','edit-run','test-run','edit-status','edit-cancel','edit-pause','edit-resume'}:
+    if args.project_action in {'delegate-open','delegate-submit','delegate-status'}:
+        from . import project_delegate
+        return project_delegate.cli(args)
+    if args.project_action in {'edit-plan','parallel-plan','model-plan','repair-plan','review-run','edit-run','test-run','edit-status','edit-cancel','edit-pause','edit-resume'}:
         from . import project_work
         return project_work.cli(args)
     if args.project_action=='plan':
