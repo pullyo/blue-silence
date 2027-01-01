@@ -1694,6 +1694,35 @@ html,body { background:#000; }
 #layer-statement .statement-message {grid-area:statement;width:100%;}
 #layer-statement #intro-statement-title {margin:0;text-wrap:balance;word-break:keep-all;}
 #layer-statement .statement-message {text-align:center;}
+/* A quiet mascot preview: three choices, character, one-line status, replay. */
+#states .mascot-demo-label {font-size:14px;color:#a1a1a6;margin:0 auto 18px;}
+#states .mascot-demo-panel .segmented {
+  display:inline-flex;gap:clamp(8px,2vw,24px);padding:0;background:transparent;
+  border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+#states .mascot-demo-panel .seg-btn {
+  position:relative;min-height:44px;padding:0 12px;color:#a1a1a6;
+  background:transparent;border:0;box-shadow:none;border-radius:0;
+}
+#states .mascot-demo-panel .seg-btn.active {background:transparent;color:#fff;box-shadow:none;}
+#states .mascot-demo-panel .seg-btn.active::after {
+  content:"";position:absolute;left:50%;bottom:2px;transform:translateX(-50%);
+  width:20px;height:3px;border-radius:4px;background:#2874ff;
+}
+#states .mascot-demo-panel .seg-btn:focus-visible {outline:1px solid #347dff;outline-offset:1px;}
+#states .mascot-demo-visual {min-height:clamp(220px,30vh,310px);margin:16px auto 10px;background:none;}
+#states .mascot-demo-visual .stage-sprite {width:clamp(178px,23vw,260px);}
+#states .mascot-state-detail {margin:0 auto;}
+#states .mascot-state-detail .stage-title {font-size:clamp(30px,3.6vw,44px);margin:0 auto 9px;}
+#states .mascot-state-detail .stage-desc {margin:0 auto 26px;max-width:34ch;line-height:1.6;word-break:keep-all;}
+#states #sim-run-btn {display:inline-flex;align-items:center;gap:8px;padding:8px 16px;min-height:44px;background:none;border:0;box-shadow:none;color:#347dff;font-size:15px;}
+#states #sim-run-btn:hover {background:none;color:#fff;}
+#states #sim-run-btn:focus-visible {outline:1px solid currentColor;outline-offset:2px;}
+@media(max-width:480px) {
+  #states .mascot-demo-visual {min-height:220px;margin-top:12px;}
+  #states .mascot-demo-panel .seg-btn {padding:0 9px;}
+  #states .mascot-state-detail .stage-desc {font-size:16px;}
+}
 </style>
 </head>
 <body>
@@ -1798,7 +1827,7 @@ html,body { background:#000; }
     <div class="mascot-panel mascot-demo-panel">
       <div class="mascot-panel-content reveal">
         <div id="stage" class="stage state-ready">
-          <p class="mascot-demo-label">상태 변화 미리보기 · 시뮬레이션</p>
+          <p class="mascot-demo-label">상태 미리보기 · 시뮬레이션</p>
           <div class="segmented" role="tablist" aria-label="마스코트 상태 선택">
       <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-state="ready">대기</button>
       <button type="button" class="seg-btn" role="tab" aria-selected="false" data-state="working">작업 중</button>
@@ -1806,14 +1835,11 @@ html,body { background:#000; }
     </div>
           <div class="mascot-visual mascot-demo-visual"><img id="stage-sprite" class="stage-sprite pixel" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAR4AAADqCAYAAAB0vSptAAAEWklEQVR4nO3dv4pWRxyA4aMI6bXWRlJuUFAL8QYsRLCwC7kBiQFbrdZWUPAGxF5YtsgdbKEWi1uGbcR2LyCVuYIEzhDfbzw+Tz/M8P15mebHLAsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8O2d2/UBmMPVe6++FvucHj72m2M5v+sDAD8e4QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyBnYG1QNVV66drvYZnPOjo+SfQy9jnHjAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+Qu7DrA8xgZOCzGt7c//1Gss+Ij1/+3vUR/tVBttP6347BUjceYAeEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gt7kh0Wrgc+bhTZbl/oO9ZJ+xYVSDpW48QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFyUw+eGfjs3LnY7PPy07yvj1YO3p2sXnN2fLR6zcyDpW48QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFyU78kOjLwOfKC5McvBhfvXPxp10f4YYz8RkdeLD09HFgUceMBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLCA+SEB8gJD5DLhkRHXgWl44XP7Rn5z1Wvj7rxADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfITf2S6Nb88cv61zoNb47xWc/NjQfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QM6QaOjy9YfJPk/evE32mZnPem5uPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcoZEJ2cIseOz7rjxADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfIndv1Af7LrWcfvq5dc//B3rc4ynflxW+/rl5TDUjOfLaZHbw7Wb3m/f7Naf/fbjxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLTDpEty7Jcvfdq9ZDopWu3V+/z896V1Wu25s/nj5J97j59newzs79OPq9ec3Z8tHrN6eHjaf/fbjxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLTDpGNMlhKycDnGDceICc8QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AC5C7s+wP9tbJhu/WBpxTDqmJHhzREGPse48QA54QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyG1uSHTE1gZLGRveHGHgc4wbD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxATniAnAG30K1nH5LB0vf7Nzf1vfrctseNB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxA7h876InmjYdN8QAAAABJRU5ErkJggg==" alt="블루씰 상태별 마스코트"></div>
           <div class="mascot-state-detail">
-          <div class="stage-label"><span class="stage-dot"></span><span id="stage-label-text">READY</span></div>
-      <h3 id="stage-title" class="stage-title">조용히 대기 중</h3>
-      <p id="stage-desc" class="stage-desc">아직 어떤 파일도 건드리지 않았습니다. 사용자의 지시와 승인을 기다립니다.</p>
-      <div class="rail">
-        <div id="rail-fill" class="rail-fill"></div>
-      </div>
-      <div id="sim-log" class="sim-log">[READY] 원본 스냅샷 보존 · 승인 대기</div>
-      <button type="button" id="sim-run-btn" class="btn-dark-pill">흐름 재생</button>
+            <div role="status" aria-live="polite">
+              <h3 id="stage-title" class="stage-title">조용히 대기 중</h3>
+              <p id="stage-desc" class="stage-desc">사용자의 지시와 승인을 기다립니다.</p>
+            </div>
+            <button type="button" id="sim-run-btn" class="btn-dark-pill">흐름 재생 <span aria-hidden="true">▷</span></button>
           </div>
         </div>
       </div>
@@ -1930,7 +1956,7 @@ const STATES = {
     label: "READY",
     tag: "대기 중",
     title: "조용히 대기 중",
-    desc: "아직 어떤 파일도 건드리지 않았습니다. 사용자의 지시와 승인을 기다립니다.",
+    desc: "사용자의 지시와 승인을 기다립니다.",
     bubbleText: "안녕하세요, 블루씰입니다. 승인된 수정안을 별도 사본에 반영하고, 독립 검수와 테스트 증거가 확인된 경우에만 초록불을 켭니다.",
     log: "[READY] 원본 스냅샷 보존 · 승인 대기",
     fill: "20%",
@@ -1941,7 +1967,7 @@ const STATES = {
     label: "WORKING",
     tag: "작업 중",
     title: "사본에서 작업 중",
-    desc: "승인받은 범위 안에서만 복사본을 수정합니다. 원본과 기존 테스트는 그대로 유지됩니다.",
+    desc: "원본을 보존하고 승인받은 범위만 수정합니다.",
     bubbleText: "승인된 범위 안에서 복사본을 수정하고 있습니다. 원본은 변경되지 않으며, 작업이 끝나면 별도 검수 단계로 넘어갑니다.",
     log: "[WORKING] 사본 수정 적용 중 · 원본 해시 유지",
     fill: "62%",
@@ -1952,7 +1978,7 @@ const STATES = {
     label: "VERIFIED",
     tag: "검수 통과",
     title: "검수를 통과했습니다",
-    desc: "시뮬레이션에서 별도 검수와 테스트 증거가 모두 확인된 상태입니다.",
+    desc: "이 예시에서는 독립 검수와 테스트를 통과했어요.",
     bubbleText: "예시에서는 변경 범위와 테스트 결과가 분리된 검수 단계에서 확인되었습니다. 최종 반영 여부는 직접 검토할 수 있습니다.",
     log: "[VERIFIED] 독립 검수 PASS · 원본 보존 확인",
     fill: "100%",
@@ -2005,14 +2031,8 @@ function applyState(key) {
 
   const stage = document.getElementById("stage");
   stage.className = "stage state-" + key;
-  document.getElementById("stage-label-text").textContent = s.label;
   document.getElementById("stage-title").textContent = s.title;
   document.getElementById("stage-desc").textContent = s.desc;
-  document.getElementById("sim-log").textContent = s.log;
-
-  const fill = document.getElementById("rail-fill");
-  fill.style.width = s.fill;
-  fill.style.background = s.fillColor;
 
   document.querySelectorAll(".seg-btn").forEach(btn => {
     const active = btn.dataset.state === key;
@@ -2031,13 +2051,11 @@ document.querySelectorAll(".seg-btn").forEach(btn => {
 document.getElementById("sim-run-btn").addEventListener("click", () => {
   if (simTimer) { clearTimeout(simTimer); simTimer = null; }
   applyState("ready");
-  document.getElementById("sim-log").textContent = "[1/4] 원본 스냅샷 해시 기록 · 승인 확인";
   simTimer = setTimeout(() => {
     applyState("working");
-    document.getElementById("sim-log").textContent = "[2/4] 사본에서 수정 적용 · 테스트 준비";
     simTimer = setTimeout(() => {
-      document.getElementById("sim-log").textContent = "[3/4] 독립 검수 실행 · 변경 범위 대조";
-      document.getElementById("rail-fill").style.width = "82%";
+      document.getElementById("stage-title").textContent = "독립 검수 중";
+      document.getElementById("stage-desc").textContent = "변경 범위와 테스트 결과를 확인합니다.";
       simTimer = setTimeout(() => {
         applyState("verified");
         simTimer = null;
