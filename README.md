@@ -25,6 +25,21 @@ English · [한국어](README.ko.md)
 
 **Try the offline mock-worker demo:** `uvx --from 'blue-silence==0.1.0' blusil-demo` · [PyPI 0.1.0](https://pypi.org/project/blue-silence/0.1.0/)
 
+## Stage 8: evidence-first project work (review branch)
+
+The latest review branch extends blue-silence from a bounded proposal runner into a more explicit project workflow. It keeps model output, approval, execution evidence and final review separate.
+
+| Step | What the harness does |
+| --- | --- |
+| Understand and plan | Inspect relevant files, dependencies and risk; preview a bounded write scope before any change. |
+| Propose and isolate | Run scoped model proposals, with optional parallel work for explicitly independent tasks. Copy only the approved candidate; preserve the original. |
+| Test and recover | Bind trusted test receipts to the candidate. On failure, prepare a scoped repair from the recorded failure. An optional before/after audit checks the same operator-attested test set and still requires independent review. |
+| Review and control cost | Keep independent review, opt-in review-trial budgets and inspectable delegation state; optional review experiments and external delegation need explicit consent. |
+
+**Verified implementation:** at source commit [`d1d8393`](https://github.com/pullyo/blue-silence/commit/d1d8393ff02a8eb8a48d587b4a528ddfdd67bcfe), all 893 Python tests passed locally on each of Python 3.11 and 3.14, both Rust scheduler tests passed, and [GitHub Actions passed all four OS/Python jobs](https://github.com/pullyo/blue-silence/actions/runs/53104958792). These checks validate software behavior, not model accuracy or end-to-end token savings. A comparable Terminal-Bench performance result has not yet been established.
+
+This is an **unreleased review-branch implementation**, not a change to the published PyPI 0.1.0 package. See [Stage 8 architecture (Korean)](docs/stage8-architecture.ko.md), [Stage 7 review budget and delegation (Korean)](docs/stage7.ko.md), and [Stage 6 review experiments (Korean)](docs/review-v2.ko.md). The offline core requires no model.
+
 ## Real Codex run: catch a failure, repair, verify
 
 <div align="center">
@@ -49,7 +64,7 @@ uvx --from 'blue-silence==0.1.0' blusil-demo
 
 The first package fetch may require internet access; the demonstration itself uses mock workers locally.
 
-The published v0.1.0 package is immutable. New pending-provider answer/project features and contract-aware Codex review described below are **unreleased source-checkout features**, not claims about that PyPI wheel. Use a current reviewed checkout to try them.
+The published v0.1.0 package is immutable. The Stage 8 workflow and new pending-provider answer/project features and contract-aware Codex review described below are **unreleased source-checkout features**, not claims about that PyPI wheel. See the [current review branch](https://github.com/pullyo/blue-silence/tree/stage8-final-review) to try them.
 
 The offline demo deliberately rejects a wrong result, repairs only the failed work and its dependent card, and verifies the new snapshot. **No model, API key or paid service is required for this demo.**
 
@@ -140,6 +155,8 @@ Expected lifecycle: `READY_TO_VERIFY → VERIFIED`. Two ready mock cards can run
 `./blusil workbench` shows recorded job/card states, allowlisted failure reasons and approval status without modifying the state. It is a committed-state snapshot, not live worker monitoring. [Workbench](docs/workbench.md) · [Extension quickstart](docs/extensions-quickstart.md) · [Purify integration pilot](docs/purify-workflow.md).
 
 ## Architecture
+
+For the latest implemented workflow and optional receipt-bound recovery audit, see the [Stage 8 architecture](docs/stage8-architecture.ko.md). The following diagrams explain the existing responsibilities and recovery loop.
 
 ### Adaptive Recovery (selective feedback loop)
 
