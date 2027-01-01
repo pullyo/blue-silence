@@ -1569,6 +1569,10 @@ html,body { background:#000; }
   .corner-brand {top:max(10px,env(safe-area-inset-top));left:max(4px,env(safe-area-inset-left));}
   .corner-brand svg {width:24px;height:24px;}
 }
+@media(max-width:350px) {
+  .corner-brand {left:env(safe-area-inset-left,0px);}
+  nav.global-nav,nav.global-nav.is-dark {left:calc(50% + 3px);}
+}
 
 </style>
 </head>
