@@ -64,77 +64,76 @@ body {
   outline-offset: 3px;
 }
 
-/* Navigation */
+#states { scroll-margin-top: 78px; }
+/* Floating glass navigation — no full-width header. */
 nav.global-nav {
-  position: sticky;
-  top: 0;
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
   z-index: 100;
-  height: 44px;
-  background: var(--bg-nav);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  border-bottom: 1px solid var(--line-subtle);
+  padding: 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.75);
+  background: linear-gradient(145deg,rgba(255,255,255,.72),rgba(255,255,255,.32));
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.95),inset 0 -1px 1px rgba(90,100,120,.12),0 4px 20px rgba(22,28,40,.12);
+  transition: background .3s ease,border-color .3s ease,box-shadow .3s ease;
 }
-
-.nav-inner {
-  max-width: 1024px;
-  height: 100%;
-  margin: 0 auto;
-  padding: 0 22px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.nav-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  text-decoration: none;
-  color: var(--ink);
-  font-weight: 600;
-  font-size: 14px;
-  letter-spacing: -0.015em;
-  white-space: nowrap;
-}
-
-.nav-brand img {
-  width: 22px;
-  height: auto;
-}
-
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 24px;
+  justify-content: center;
+  gap: 2px;
 }
-
 .nav-links a {
-  text-decoration: none;
-  color: var(--ink);
-  opacity: 0.8;
-  font-size: 12.5px;
-  font-weight: 400;
-  white-space: nowrap;
-  transition: opacity 0.15s ease;
-}
-
-.nav-links a:hover { opacity: 1; }
-
-.nav-cta {
-  text-decoration: none;
-  background: var(--accent);
-  color: #FFFFFF;
-  font-size: 12.5px;
-  font-weight: 500;
-  padding: 4px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 20px;
   border-radius: 999px;
+  text-decoration: none;
+  color: #25272c;
+  font-size: 13px;
+  font-weight: 550;
   white-space: nowrap;
-  transition: background 0.15s ease;
+  transition: color .2s ease, background .2s ease,box-shadow .2s ease;
 }
-
-.nav-cta:hover { background: var(--accent-hover); }
+.nav-links a:hover { background: rgba(255,255,255,.53); }
+.nav-links a[aria-current="location"] {
+  background: linear-gradient(160deg,rgba(255,255,255,.96),rgba(255,255,255,.57));
+  box-shadow: inset 0 1px 1px #fff,0 1px 5px rgba(22,28,40,.13);
+  color: #111318;
+}
+nav.global-nav.is-dark {
+  border-color: rgba(255,255,255,.26);
+  background: linear-gradient(145deg,rgba(255,255,255,.20),rgba(80,84,96,.15));
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.36),inset 0 -1px 1px rgba(255,255,255,.10),0 5px 20px rgba(0,0,0,.28);
+}
+nav.global-nav.is-dark .nav-links a { color: #f0f1f4; }
+nav.global-nav.is-dark .nav-links a:hover { background: rgba(255,255,255,.14); }
+nav.global-nav.is-dark .nav-links a[aria-current="location"] {
+  background: linear-gradient(155deg,rgba(255,255,255,.32),rgba(255,255,255,.14));
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.40),0 2px 5px rgba(0,0,0,.20);
+  color: #fff;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  nav.global-nav { background: rgba(249,249,251,.96); }
+  nav.global-nav.is-dark { background: rgba(35,36,40,.96); }
+}
+@media (max-width: 480px) {
+  nav.global-nav { top: max(10px, env(safe-area-inset-top)); padding: 4px; }
+  .nav-links { gap: 1px; }
+  .nav-links a { min-height: 38px; padding: 0 clamp(9px,3.5vw,16px); font-size: 12px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  nav.global-nav { background:#f5f5f7; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  nav.global-nav.is-dark { background:#25262b; }
+}
 
 .wrap {
   max-width: 980px;
@@ -169,8 +168,8 @@ header.hero-sticky-track {
 
 .hero-sticky-stage {
   position: sticky;
-  top: 44px;
-  height: calc(100vh - 44px);
+  top: 0;
+  height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1026,7 +1025,6 @@ footer.apple-footer {
 }
 
 @media (max-width: 820px) {
-  .nav-links { display: none; }
   .mascot-dialogue { flex-direction: column; text-align: center; }
   .speech-bubble::before {
     left: 50%; top: -9px;
@@ -1045,7 +1043,7 @@ footer.apple-footer {
 
 /* Lower-page redesign — the existing opening and black state experience are unchanged. */
 .site-v2 { --surface:#f4f6f9; --border:#dce2e9; --blue:#0066cc; --copy:#475569; --ink:#15202d; color:var(--ink); }
-.site-v2 section,.site-v2 footer { scroll-margin-top:56px; padding:76px 0; }
+.site-v2 section,.site-v2 footer { scroll-margin-top:78px; padding:76px 0; }
 .site-v2 .shell { max-width:1120px; padding:0 28px; margin:0 auto; }
 .site-v2 h2,.site-v2 h3,.site-v2 p { margin-top:0; }
 .site-v2 h2 { font-size:clamp(30px,4.2vw,49px); line-height:1.18; letter-spacing:-.055em; margin:10px 0 16px; }
@@ -1171,7 +1169,7 @@ section.intro-statement {
   border-top:0;
   background:radial-gradient(ellipse 65% 58% at 50% 48%, #1b2029 0%, #0e1015 58%, #000 100%);
   color:#f5f5f7;
-  scroll-margin-top:44px;
+  scroll-margin-top:78px;
 }
 .intro-statement .statement-inner {
   width:100%;
@@ -1238,19 +1236,12 @@ section#intro-product { padding:96px 0 88px; }
 <body>
 
 <nav class="global-nav" aria-label="주요 메뉴">
-  <div class="nav-inner">
-    <a class="nav-brand" href="#top">
-      <img id="nav-mascot" class="pixel" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAR4AAADqCAYAAAB0vSptAAAEWklEQVR4nO3dv4pWRxyA4aMI6bXWRlJuUFAL8QYsRLCwC7kBiQFbrdZWUPAGxF5YtsgdbKEWi1uGbcR2LyCVuYIEzhDfbzw+Tz/M8P15mebHLAsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8O2d2/UBmMPVe6++FvucHj72m2M5v+sDAD8e4QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyBnYG1QNVV66drvYZnPOjo+SfQy9jnHjAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+Qu7DrA8xgZOCzGt7c//1Gss+Ij1/+3vUR/tVBttP6347BUjceYAeEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gt7kh0Wrgc+bhTZbl/oO9ZJ+xYVSDpW48QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFyUw+eGfjs3LnY7PPy07yvj1YO3p2sXnN2fLR6zcyDpW48QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFyU78kOjLwOfKC5McvBhfvXPxp10f4YYz8RkdeLD09HFgUceMBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLCA+SEB8gJD5DLhkRHXgWl44XP7Rn5z1Wvj7rxADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfITf2S6Nb88cv61zoNb47xWc/NjQfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QM6QaOjy9YfJPk/evE32mZnPem5uPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcoZEJ2cIseOz7rjxADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfIndv1Af7LrWcfvq5dc//B3rc4ynflxW+/rl5TDUjOfLaZHbw7Wb3m/f7Naf/fbjxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLTDpEty7Jcvfdq9ZDopWu3V+/z896V1Wu25s/nj5J97j59newzs79OPq9ec3Z8tHrN6eHjaf/fbjxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLTDpGNMlhKycDnGDceICc8QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AC5C7s+wP9tbJhu/WBpxTDqmJHhzREGPse48QA54QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyG1uSHTE1gZLGRveHGHgc4wbD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxATniAnAG30K1nH5LB0vf7Nzf1vfrctseNB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxA7h876InmjYdN8QAAAABJRU5ErkJggg==" alt="블루씰">
-      <span>blue-silence</span>
-    </a>
-    <div class="nav-links">
-      <a href="#top">개요</a>
-      <a href="#states">상태</a>
-      <a href="#principles">원칙</a>
-      <a href="#usage">활용</a>
-      <a href="#story">성장</a>
-    </div>
-    <a class="nav-cta" href="#start">시작하기</a>
+  <div class="nav-links">
+    <a href="#top" aria-current="location">개요</a>
+    <a href="#states">상태</a>
+    <a href="#principles">원칙</a>
+    <a href="#usage">활용</a>
+    <a href="#story">성장</a>
   </div>
 </nav>
 
@@ -1506,7 +1497,6 @@ let simTimer = null;
 function applyState(key) {
   currentState = key;
   const s = STATES[key];
-  document.getElementById("nav-mascot").src = s.img;
   document.getElementById("stage-sprite").src = s.img;
 
   const stage = document.getElementById("stage");
@@ -1642,7 +1632,7 @@ function clamp(v, min, max) {
 
 function updateStickyHero() {
   if (!track || !layerMsg || !chatAi || !chatAi2 || !layerClaim || !heroDarkBg || !layerQuestion || !statementTitle || !statementLine1 || !statementLine2) return;
-  const maxScroll = Math.max(1, track.offsetHeight - window.innerHeight + 44);
+  const maxScroll = Math.max(1, track.offsetHeight - window.innerHeight);
   const scrolled = clamp(-track.getBoundingClientRect().top, 0, maxScroll);
   // Preserve the original 700vh story beats, then continue on the same pinned stage.
   const originalTrack = Math.max(1, maxScroll - 2 * window.innerHeight);
@@ -1735,18 +1725,45 @@ function updateStickyHero() {
   }
 }
 
+
+// Keep the current section and glass contrast in step with the scrolling page.
+const glassNav = document.querySelector(".global-nav");
+const glassLinks = [...glassNav.querySelectorAll("a[href^='#']")];
+const glassTargets = glassLinks.map(link => document.querySelector(link.getAttribute("href")));
+function updateGlassNav() {
+  const b = glassNav.getBoundingClientRect();
+  const marker = b.bottom + 40;
+  let current = 0;
+  for (let i=1; i<glassTargets.length; i++) {
+    if (glassTargets[i].getBoundingClientRect().top <= marker) current = i;
+  }
+  if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) current = glassLinks.length-1;
+  glassLinks.forEach((link,i) => {
+    if (i === current) link.setAttribute("aria-current","location");
+    else link.removeAttribute("aria-current");
+  });
+  const mid = b.top + b.height/2;
+  const hero = track.getBoundingClientRect();
+  const states = glassTargets[1].getBoundingClientRect();
+  const dark = (hero.top <= mid && hero.bottom > mid && Number(heroDarkBg.style.opacity) > .45)
+    || (states.top <= mid && states.bottom > mid);
+  glassNav.classList.toggle("is-dark", dark);
+}
+
 let ticking = false;
 window.addEventListener("scroll", () => {
   if (!ticking) {
     window.requestAnimationFrame(() => {
       updateStickyHero();
+      updateGlassNav();
       ticking = false;
     });
     ticking = true;
   }
 }, { passive: true });
-window.addEventListener("resize", updateStickyHero, { passive: true });
+window.addEventListener("resize", () => { updateStickyHero(); updateGlassNav(); }, { passive: true });
 updateStickyHero();
+updateGlassNav();
 </script>
 </body>
 </html>
