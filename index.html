@@ -162,7 +162,7 @@ nav.global-nav.is-dark .nav-links a[aria-current="location"] {
 /* Sticky Single-Screen Scroll Transition (User → AI → AI가 “다 고쳤대요.”) */
 header.hero-sticky-track {
   position: relative;
-  height: 900vh;
+  height: 1060vh;
   background: #000000;
 }
 
@@ -1210,7 +1210,7 @@ section#intro-product { padding:96px 0 88px; }
 /* Finish the story on the same fixed stage. No second background seam. */
 .statement-anchor {
   position:absolute;
-  top:calc(100% - 120vh);
+  top:calc(100% - 280vh);
   left:0;
   width:1px;
   height:1px;
@@ -1231,6 +1231,64 @@ section#intro-product { padding:96px 0 88px; }
 @media (prefers-reduced-motion:reduce) {
   #layer-statement .statement-beat { transform:none; filter:none; }
 }
+
+/* Standalone brand beat in the same dark cinematic stage. */
+#layer-wordmark { opacity:0; transform:scale(.92); filter:blur(12px); text-align:center; }
+#blue-silence-wordmark {
+  margin:0;
+  font-size:clamp(44px,10.5vw,150px);
+  font-weight:700;
+  line-height:1.08;
+  letter-spacing:-.065em;
+  color:#91c5ff;
+  white-space:nowrap;
+}
+@media(max-width:340px) {
+  #blue-silence-wordmark {font-size:38px;}
+}
+@media(prefers-reduced-motion:reduce) {
+  #layer-wordmark { transform:none; filter:none; }
+}
+/* The opening stays light; all subsequent page sections sit on black. */
+html,body { background:#000; }
+.site-v2 {
+  --surface:#111113; --border:#303034; --blue:#91c5ff;
+  --copy:#b5b5bd; --ink:#f5f5f7; --ink-secondary:#b5b5bd;
+  --bg-soft:#161618; --line:#343438;
+  background:#000;
+  color:var(--ink);
+}
+.site-v2 section,.site-v2 section.soft,.site-v2 #story,.site-v2 #start { background:#000; color:var(--ink); }
+.site-v2 .subnav a,.site-v2 .bottom a { color:#a6cfff; }
+.site-v2 .principle,.site-v2 .evidence-step,.site-v2 .flow-card,.site-v2 details,.site-v2 .status-card,.site-v2 .metrics,.site-v2 .picker-card { background:#141416; border-color:var(--border); }
+.site-v2 .num { background:#1b283b; color:#a4cbff; }
+.site-v2 .quick { background:#111d29; border-color:#344c66; }
+.site-v2 .quick p { color:#d0e2f5; }
+.site-v2 .button { background:#1763b6; border-color:#2d79cb; color:#fff; }
+.site-v2 .button:hover { background:#2374c9; }
+.site-v2 .button.secondary { background:#17171a; border-color:#39393e; color:#dceaff; }
+.site-v2 .button.secondary:hover { background:#242428; }
+.site-v2 .evidence-step strong { color:#e5a66f; }
+.site-v2 .evidence-step.ok strong { color:#80d8b1; }
+.site-v2 .evidence-step span,.site-v2 .disclaimer,.site-v2 .flow-card small,.site-v2 .status-card ul,.site-v2 .metric span,.site-v2 .bottom { color:var(--copy); }
+.site-v2 .flow-card:not(:last-child)::after { color:#799ac0; }
+.site-v2 .flow-card:last-child { background:#101d17; border-color:#365c48; }
+.site-v2 .loop { background:#101922; border-color:#425a72; color:#c2d5ec; }
+.site-v2 .loop b { color:#efb675; }
+.site-v2 summary { color:#b2d4ff; }
+.site-v2 .tag.public { background:#193526; color:#a0e6b8; }
+.site-v2 .tag.dev { background:#1c3049; color:#acd3ff; }
+.site-v2 .tag.pending { background:#3d2b1a; color:#f5c889; }
+.site-v2 .metric strong { color:#a4ceff; }
+.site-v2 .p-tab { background:#151517; border-color:#36363a; color:#c9c9cf; }
+.site-v2 .p-tab:hover { color:#fff; border-color:#777780; }
+.site-v2 .p-tab.active { background:#f5f5f7; color:#141416; border-color:#f5f5f7; }
+.site-v2 .cmd-chip { background:#202024; border:1px solid #343439; }
+.site-v2 .story-grid img { background:#111113; }
+.site-v2 .copy-light { background:#252529; color:#f5f5f7; border-color:#48484e; }
+.site-v2 .copy-light:hover { background:#38383e; }
+.site-v2 .install-box .copy-light:hover { background:#3c5068; }
+
 </style>
 </head>
 <body>
@@ -1277,9 +1335,12 @@ section#intro-product { padding:96px 0 88px; }
         <h2 id="intro-statement-title" class="statement-beat">그래서 만들었습니다.</h2>
         <div class="statement-copy">
           <p id="statement-line-one" class="statement-beat">말로 끝내지 않고 원본을 보존하고,</p>
-          <p id="statement-line-two" class="statement-beat">실행 증거로 확인하는 AI 작업 하네스<br class="statement-mobile-break"> <strong>blue-silence.</strong></p>
+          <p id="statement-line-two" class="statement-beat">실행 증거로 확인하는 AI 작업 하네스.</p>
         </div>
       </div>
+    </div>
+    <div id="layer-wordmark" class="sticky-layer" aria-label="Blue-Silence">
+      <h2 id="blue-silence-wordmark">Blue-Silence</h2>
     </div>
     <a id="scroll-cue" href="#intro" class="scroll-cue" aria-label="아래로 스크롤">↓</a>
   </div>
@@ -1623,6 +1684,7 @@ const layerQuestion = document.getElementById("layer-question");
 const statementTitle = document.getElementById("intro-statement-title");
 const statementLine1 = document.getElementById("statement-line-one");
 const statementLine2 = document.getElementById("statement-line-two");
+const wordmark = document.getElementById("layer-wordmark");
 const scrollCue = document.getElementById("scroll-cue");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -1631,13 +1693,16 @@ function clamp(v, min, max) {
 }
 
 function updateStickyHero() {
-  if (!track || !layerMsg || !chatAi || !chatAi2 || !layerClaim || !heroDarkBg || !layerQuestion || !statementTitle || !statementLine1 || !statementLine2) return;
+  if (!track || !layerMsg || !chatAi || !chatAi2 || !layerClaim || !heroDarkBg || !layerQuestion || !statementTitle || !statementLine1 || !statementLine2 || !wordmark) return;
   const maxScroll = Math.max(1, track.offsetHeight - window.innerHeight);
   const scrolled = clamp(-track.getBoundingClientRect().top, 0, maxScroll);
   // Preserve the original 700vh story beats, then continue on the same pinned stage.
-  const originalTrack = Math.max(1, maxScroll - 2 * window.innerHeight);
+  const statementSpan = 2 * window.innerHeight;
+  const wordmarkSpan = 1.6 * window.innerHeight;
+  const originalTrack = Math.max(1, maxScroll - statementSpan - wordmarkSpan);
   const p = clamp(scrolled / originalTrack, 0, 1);
-  const t = clamp((scrolled - originalTrack) / Math.max(1, maxScroll - originalTrack), 0, 1);
+  const t = clamp((scrolled - originalTrack) / statementSpan, 0, 1);
+  const w = clamp((scrolled - originalTrack - statementSpan) / wordmarkSpan, 0, 1);
 
   if (reducedMotion) {
     const showAi1 = p > 0.04;
@@ -1654,10 +1719,13 @@ function updateStickyHero() {
     heroDarkBg.style.opacity = showDark ? "1" : "0";
     layerQuestion.style.opacity = showQuestion ? "1" : "0";
     [statementTitle, statementLine1, statementLine2].forEach((el,i) => {
-      el.style.opacity = t >= [0.32,0.49,0.66][i] ? "1" : "0";
+      el.style.opacity = t >= [0.32,0.49,0.66][i] && w < .24 ? "1" : "0";
       el.style.transform = "none";
       el.style.filter = "none";
     });
+    wordmark.style.opacity = w >= .34 ? "1" : "0";
+    wordmark.style.transform = "none";
+    wordmark.style.filter = "none";
     layerMsg.style.transform = "none";
     layerClaim.style.transform = "none";
     layerQuestion.style.transform = "none";
@@ -1713,12 +1781,18 @@ function updateStickyHero() {
   layerQuestion.style.filter = `blur(${(14 * (1 - qIn) + 8*qOut).toFixed(2)}px)`;
 
   // After the question is fully gone, reveal the headline and each line in place.
+  const statementOut = ease(clamp(w/.23,0,1));
   [[statementTitle,.30,.18],[statementLine1,.49,.16],[statementLine2,.67,.16]].forEach(([el,start,duration]) => {
     const v = ease(clamp((t-start)/duration,0,1));
-    el.style.opacity = v.toFixed(4);
-    el.style.transform = `translateY(${(14*(1-v)).toFixed(2)}px) scale(${(.98+.02*v).toFixed(4)})`;
-    el.style.filter = `blur(${(6*(1-v)).toFixed(2)}px)`;
+    el.style.opacity = (v*(1-statementOut)).toFixed(4);
+    el.style.transform = `translateY(${(14*(1-v)-10*statementOut).toFixed(2)}px) scale(${(.98+.02*v+.025*statementOut).toFixed(4)})`;
+    el.style.filter = `blur(${(6*(1-v)+7*statementOut).toFixed(2)}px)`;
   });
+  // A clean pause after the statement, followed by the independent wordmark.
+  const nameIn = ease(clamp((w-.29)/.28,0,1));
+  wordmark.style.opacity = nameIn.toFixed(4);
+  wordmark.style.transform = `scale(${(.92+.08*nameIn).toFixed(4)})`;
+  wordmark.style.filter = `blur(${(12*(1-nameIn)).toFixed(2)}px)`;
 
   if (scrollCue) {
     scrollCue.style.opacity = String(clamp(1 - p / 0.06, 0, 1));
@@ -1746,7 +1820,7 @@ function updateGlassNav() {
   const hero = track.getBoundingClientRect();
   const states = glassTargets[1].getBoundingClientRect();
   const dark = (hero.top <= mid && hero.bottom > mid && Number(heroDarkBg.style.opacity) > .45)
-    || (states.top <= mid && states.bottom > mid);
+    || states.top <= mid;
   glassNav.classList.toggle("is-dark", dark);
 }
 
