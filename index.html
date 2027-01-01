@@ -65,74 +65,75 @@ body {
 }
 
 #states { scroll-margin-top: 78px; }
-/* Floating glass navigation — no full-width header. */
-nav.global-nav {
-  position: fixed;
-  top: max(14px, env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100% - 24px);
-  z-index: 100;
-  padding: 5px;
-  border-radius: 999px;
-  border: 1px solid rgba(255,255,255,.75);
-  background: linear-gradient(145deg,rgba(255,255,255,.72),rgba(255,255,255,.32));
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
-  backdrop-filter: blur(22px) saturate(170%);
-  box-shadow: inset 0 1px 2px rgba(255,255,255,.95),inset 0 -1px 1px rgba(90,100,120,.12),0 4px 20px rgba(22,28,40,.12);
-  transition: background .3s ease,border-color .3s ease,box-shadow .3s ease;
+/* Quiet, centered navigation. One glass surface, no segmented buttons. */
+nav.global-nav,
+nav.global-nav.is-dark {
+  position:fixed;
+  top:max(16px, env(safe-area-inset-top));
+  left:50%;
+  transform:translateX(-50%);
+  width:max-content;
+  max-width:calc(100% - 24px);
+  z-index:100;
+  padding:2px 8px;
+  border-radius:999px;
+  border:1px solid rgba(255,255,255,.13);
+  background:rgba(19,19,21,.78);
+  -webkit-backdrop-filter:blur(20px) saturate(115%);
+  backdrop-filter:blur(20px) saturate(115%);
+  box-shadow:none;
 }
 .nav-links {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:2px;
 }
-.nav-links a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 38px;
-  padding: 0 20px;
-  border-radius: 999px;
-  text-decoration: none;
-  color: #25272c;
-  font-size: 13px;
-  font-weight: 550;
-  white-space: nowrap;
-  transition: color .2s ease, background .2s ease,box-shadow .2s ease;
+nav.global-nav .nav-links a,
+nav.global-nav.is-dark .nav-links a {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:40px;
+  padding:0 16px;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  text-decoration:none;
+  color:#b2b2b7;
+  font-size:13px;
+  font-weight:500;
+  letter-spacing:-.015em;
+  white-space:nowrap;
+  transition:color .18s ease;
 }
-.nav-links a:hover { background: rgba(255,255,255,.53); }
-.nav-links a[aria-current="location"] {
-  background: linear-gradient(160deg,rgba(255,255,255,.96),rgba(255,255,255,.57));
-  box-shadow: inset 0 1px 1px #fff,0 1px 5px rgba(22,28,40,.13);
-  color: #111318;
-}
-nav.global-nav.is-dark {
-  border-color: rgba(255,255,255,.26);
-  background: linear-gradient(145deg,rgba(255,255,255,.20),rgba(80,84,96,.15));
-  box-shadow: inset 0 1px 2px rgba(255,255,255,.36),inset 0 -1px 1px rgba(255,255,255,.10),0 5px 20px rgba(0,0,0,.28);
-}
-nav.global-nav.is-dark .nav-links a { color: #f0f1f4; }
-nav.global-nav.is-dark .nav-links a:hover { background: rgba(255,255,255,.14); }
+nav.global-nav .nav-links a:hover,
+nav.global-nav .nav-links a[aria-current="location"],
+nav.global-nav.is-dark .nav-links a:hover,
 nav.global-nav.is-dark .nav-links a[aria-current="location"] {
-  background: linear-gradient(155deg,rgba(255,255,255,.32),rgba(255,255,255,.14));
-  box-shadow: inset 0 1px 1px rgba(255,255,255,.40),0 2px 5px rgba(0,0,0,.20);
-  color: #fff;
+  background:transparent;
+  box-shadow:none;
+  color:#fff;
 }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  nav.global-nav { background: rgba(249,249,251,.96); }
-  nav.global-nav.is-dark { background: rgba(35,36,40,.96); }
+nav.global-nav .nav-links a:focus-visible {
+  outline:1px solid #a6cfff;
+  outline-offset:-3px;
+  border-radius:7px;
+  color:#fff;
 }
-@media (max-width: 480px) {
-  nav.global-nav { top: max(10px, env(safe-area-inset-top)); padding: 4px; }
-  .nav-links { gap: 1px; }
-  .nav-links a { min-height: 38px; padding: 0 clamp(9px,3.5vw,16px); font-size: 12px; }
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  nav.global-nav,nav.global-nav.is-dark {background:#19191b;}
 }
-@media (prefers-reduced-transparency: reduce) {
-  nav.global-nav { background:#f5f5f7; -webkit-backdrop-filter:none; backdrop-filter:none; }
-  nav.global-nav.is-dark { background:#25262b; }
+@media (max-width:480px) {
+  nav.global-nav,nav.global-nav.is-dark {top:max(10px,env(safe-area-inset-top));padding:0 5px;}
+  nav.global-nav .nav-links a,nav.global-nav.is-dark .nav-links a {min-height:44px;padding:0 clamp(9px,3.2vw,14px);font-size:12px;}
+  .nav-links {gap:0;}
+}
+@media (prefers-reduced-transparency:reduce) {
+  nav.global-nav,nav.global-nav.is-dark {background:#19191b;-webkit-backdrop-filter:none;backdrop-filter:none;}
+}
+@media (prefers-reduced-motion:reduce) {
+  nav.global-nav .nav-links a {transition:none;}
 }
 
 .wrap {
@@ -1484,8 +1485,7 @@ html,body { background:#000; }
 #question-first {font-size:.84em;margin:0;color:#f5f5f7;font-weight:650;letter-spacing:-.031em;line-height:1.23;}
 #question-second {margin:0;line-height:1.18;}
 @media(max-width:480px) {
-  nav.global-nav {max-width:calc(100% - 14px);}
-  .nav-links a {padding:0 clamp(5px,1.65vw,9px);font-size:clamp(11px,3.1vw,12px);}
+
   #question-first {font-size:.94em;}
   #question-second {line-height:1.28;}
 }
@@ -1540,10 +1540,9 @@ html,body { background:#000; }
 <nav class="global-nav is-dark" aria-label="주요 메뉴">
   <div class="nav-links">
     <a href="#top" aria-current="location">소개</a>
-    <a href="#states">작업 상태</a>
-    <a href="#principles">작동 방식</a>
+    <a href="#states">기능</a>
+    <a href="#development">개발 현황</a>
     <a href="#usage">사용법</a>
-    <a href="#story">마스코트</a>
   </div>
 </nav>
 
