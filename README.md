@@ -376,6 +376,35 @@ SQLite retains intent, receipts, progress, and an indexed context archive (FTS5 
 
 `./blusil --state "$state" memory list` displays synthetic memory candidates and review history without modifying state. Unapproved memories are never recalled.
 
+## Planned / remaining features
+
+This roadmap distinguishes **partially implemented capabilities** from **not yet implemented capabilities**. It is not a claim that the items below are available in the current release. Features under development are tested in isolated candidates before adoption.
+
+### Partial implementation — expand existing capabilities
+
+| Current building block | Remaining work |
+|---|---|
+| Scoped project inspection | Multi-language parsing, dynamic dependencies and richer build/configuration context |
+| Task cards and execution planning | Dynamic decomposition, dependency-aware re-planning and task-level budgets |
+| Bounded parallel dispatch and DAG scheduling | Dynamic 3–8 worker assignment, dependency-aware execution and conflict handling for larger projects |
+| Bounded repair and evidence-based retries | Classify failures, selectively re-run affected tasks and preserve independent successful work |
+| Model selection and bounded escalation | Policy-driven selection by task, capability, risk and budget; safe provider/model switching |
+| Independent review and execution receipts | Improve false-pass/false-reject and insufficient-information handling; preserve evidence through recovery |
+| Verified state and project history | Retrieval and re-use of validated project knowledge, with provenance and invalidation |
+| Scoped commands, copies and child-process control | Verified OS isolation, resource limits and fail-closed handling of untrusted execution |
+| CLI, tool and testing integrations | Broader build/debug/test tools, multi-file workflows and interactive steering |
+| Optional native components | Expand the verified native scheduling boundary without changing higher-level approval contracts |
+
+### Not yet implemented as a complete execution path
+
+- General autonomous development loop: plan, edit, build, debug, verify and repair across larger projects.
+- Dynamic multi-agent graph assignment, conflict management and selective re-execution beyond bounded independent tasks.
+- General multi-language project intelligence and extensible worker/tool plugins.
+- Actual OS-level sandboxing for untrusted code; scoped local execution is not a sandbox.
+- Optional external runtime integration through a narrow public interface, without a mandatory private engine dependency.
+
+**Validation is separate from implementation.** Fair, same-model Terminal-Bench comparisons, actual token/cost efficiency, and larger real-project success rates will be published only after reproducible measurements. No unmeasured performance claim belongs in this roadmap.
+
 ## Validation and limitations
 
 ```sh
