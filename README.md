@@ -10,6 +10,8 @@
 
 English · [한국어](README.ko.md)
 
+[Project website](https://pullyo.github.io/blue-silence/)
+
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Stdlib core](https://img.shields.io/badge/Core-zero%20dependencies-2ea44f?style=flat-square)
 ![SQLite](https://img.shields.io/badge/State-SQLite-003b57?style=flat-square&logo=sqlite)
