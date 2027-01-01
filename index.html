@@ -1574,28 +1574,23 @@ html,body { background:#000; }
   nav.global-nav,nav.global-nav.is-dark {left:calc(50% + 3px);}
 }
 
-/* Separate full-screen scroll moments: character, meaning, interactive preview. */
-#states {padding:0;}
+/* Continuous scroll: mascot, explanation, then a separate interactive preview. */
+#states {padding:clamp(72px,9vw,120px) 0 clamp(70px,9vw,110px);}
 #states .mascot-scroll {max-width:1120px;}
-#states .mascot-panel {
-  min-height:100vh;
-  min-height:100svh;
-  display:grid;
-  place-items:center;
-  padding:72px 0 36px;
-}
+#states .mascot-panel {display:grid;place-items:center;min-height:0;padding:0;}
 #states .mascot-panel-content {width:100%;min-width:0;text-align:center;}
-#states .section-eyebrow {margin:0 auto 12px;}
 #states .stage {margin:0 auto;max-width:900px;padding:0 16px 20px;background:transparent;}
 #states .mascot-visual {
   display:grid;place-items:center;
   margin:0 auto;
   background:radial-gradient(ellipse 45% 60% at 50% 50%,#171c25 0%,#0a0b0e 55%,transparent 100%);
 }
-#states .mascot-intro-visual {min-height:clamp(260px,40vh,400px);}
-#states .mascot-intro-sprite {display:block;width:clamp(210px,31vw,340px);height:auto;margin:0 auto;}
-#states .mascot-explain-panel .section-title {font-size:clamp(36px,5.8vw,72px);margin:0 auto 22px;line-height:1.12;}
+#states .mascot-intro-visual {padding:14px 0 0;}
+#states .mascot-intro-sprite {display:block;width:clamp(205px,26vw,300px);height:auto;margin:0 auto;}
+#states .mascot-explain-panel {margin-top:clamp(16px,2.5vw,30px);}
+#states .mascot-explain-panel .section-title {font-size:clamp(36px,5.8vw,72px);margin:0 auto 18px;line-height:1.12;}
 #states .mascot-explain-panel .section-sub {max-width:43ch;margin:0 auto;line-height:1.6;}
+#states .mascot-demo-panel {margin-top:clamp(72px,10vw,120px);}
 #states .mascot-demo-label {font-size:13px;color:#a1a1a6;margin:0 auto 12px;letter-spacing:-.015em;}
 #states .segmented {margin-top:0;}
 #states .mascot-demo-visual {min-height:clamp(180px,24vh,240px);margin:14px auto;}
@@ -1603,11 +1598,12 @@ html,body { background:#000; }
 #states .mascot-state-detail {margin:8px auto 0;}
 #states .mascot-state-detail .stage-title {font-size:clamp(24px,3vw,34px);}
 @media(max-width:480px) {
-  #states .mascot-panel {padding:64px 0 30px;}
+  #states {padding:65px 0 62px;}
   #states .stage {padding:0 0 12px;}
-  #states .mascot-intro-visual {min-height:260px;}
+  #states .mascot-explain-panel {margin-top:16px;}
   #states .mascot-explain-panel .section-title {font-size:36px;}
   #states .mascot-explain-panel .section-sub {font-size:16px;}
+  #states .mascot-demo-panel {margin-top:72px;}
   #states .mascot-demo-visual {min-height:170px;}
 }
 </style>
@@ -1677,7 +1673,6 @@ html,body { background:#000; }
   <div class="wrap mascot-scroll">
     <div class="mascot-panel mascot-intro-panel">
       <div class="mascot-panel-content reveal">
-        <p class="section-eyebrow">마스코트</p>
         <div class="mascot-visual mascot-intro-visual"><img class="mascot-intro-sprite pixel" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAR4AAADqCAYAAAB0vSptAAAEWklEQVR4nO3dv4pWRxyA4aMI6bXWRlJuUFAL8QYsRLCwC7kBiQFbrdZWUPAGxF5YtsgdbKEWi1uGbcR2LyCVuYIEzhDfbzw+Tz/M8P15mebHLAsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8O2d2/UBmMPVe6++FvucHj72m2M5v+sDAD8e4QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyBnYG1QNVV66drvYZnPOjo+SfQy9jnHjAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+Qu7DrA8xgZOCzGt7c//1Gss+Ij1/+3vUR/tVBttP6347BUjceYAeEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gt7kh0Wrgc+bhTZbl/oO9ZJ+xYVSDpW48QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFyUw+eGfjs3LnY7PPy07yvj1YO3p2sXnN2fLR6zcyDpW48QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFyU78kOjLwOfKC5McvBhfvXPxp10f4YYz8RkdeLD09HFgUceMBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLCA+SEB8gJD5DLhkRHXgWl44XP7Rn5z1Wvj7rxADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfITf2S6Nb88cv61zoNb47xWc/NjQfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QM6QaOjy9YfJPk/evE32mZnPem5uPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcoZEJ2cIseOz7rjxADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfIndv1Af7LrWcfvq5dc//B3rc4ynflxW+/rl5TDUjOfLaZHbw7Wb3m/f7Naf/fbjxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLTDpEty7Jcvfdq9ZDopWu3V+/z896V1Wu25s/nj5J97j59newzs79OPq9ec3Z8tHrN6eHjaf/fbjxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLTDpGNMlhKycDnGDceICc8QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AC5C7s+wP9tbJhu/WBpxTDqmJHhzREGPse48QA54QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyG1uSHTE1gZLGRveHGHgc4wbD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxATniAnAG30K1nH5LB0vf7Nzf1vfrctseNB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxA7h876InmjYdN8QAAAABJRU5ErkJggg==" alt="블루씰 마스코트"></div>
       </div>
     </div>
