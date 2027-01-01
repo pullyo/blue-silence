@@ -179,7 +179,7 @@ nav.global-nav .nav-links a:focus-visible {
 /* Sticky Single-Screen Scroll Transition (User → AI → AI가 “다 고쳤대요.”) */
 header.hero-sticky-track {
   position: relative;
-  height: 1060vh;
+  height: 1180vh;
   background: #000000;
 }
 
@@ -1227,7 +1227,7 @@ section#intro-product { padding:96px 0 88px; }
 /* Finish the story on the same fixed stage. No second background seam. */
 .statement-anchor {
   position:absolute;
-  top:calc(100% - 280vh);
+  top:calc(100% - 480vh);
   left:0;
   width:1px;
   height:1px;
@@ -1688,6 +1688,12 @@ html,body { background:#000; }
 @media(max-width:480px) {
   #states .growth-caption {padding:0 3px;}
 }
+/* Two separate, centered statement beats sharing the pinned stage. */
+#layer-statement .statement-inner {display:grid;grid-template-areas:"statement";align-items:center;justify-items:center;}
+#layer-statement #intro-statement-title,
+#layer-statement .statement-message {grid-area:statement;width:100%;}
+#layer-statement #intro-statement-title {margin:0;text-wrap:balance;word-break:keep-all;}
+#layer-statement .statement-message {text-align:center;}
 </style>
 </head>
 <body>
@@ -1737,11 +1743,13 @@ html,body { background:#000; }
     <div id="layer-statement" class="sticky-layer intro-statement">
       <div class="statement-inner">
         <h2 id="intro-statement-title" class="statement-beat">그래서 만들었습니다.</h2>
-        <div class="statement-copy">
-          <p id="statement-line-one" class="statement-beat"><strong>원본을</strong> 보존하고,</p>
-          <p id="statement-line-two" class="statement-beat"><strong>실행 증거로</strong> 확인합니다.</p>
+        <div class="statement-message">
+          <div class="statement-copy">
+            <p id="statement-line-one" class="statement-beat"><strong>원본을</strong> 보존하고,</p>
+            <p id="statement-line-two" class="statement-beat"><strong>실행 증거로</strong> 확인합니다.</p>
+          </div>
+          <p id="statement-line-three" class="statement-beat statement-note">말로 끝내지 않는 AI 작업 하네스.</p>
         </div>
-        <p id="statement-line-three" class="statement-beat statement-note">말로 끝내지 않는 AI 작업 하네스.</p>
       </div>
     </div>
     <div id="layer-wordmark" class="sticky-layer" aria-label="Blue Silence">
@@ -2136,7 +2144,7 @@ function updateStickyHero() {
   const maxScroll = Math.max(1, track.offsetHeight - window.innerHeight);
   const scrolled = clamp(-track.getBoundingClientRect().top, 0, maxScroll);
   // Preserve the original 700vh story beats, then continue on the same pinned stage.
-  const statementSpan = 2 * window.innerHeight;
+  const statementSpan = 3.2 * window.innerHeight;
   const wordmarkSpan = 1.6 * window.innerHeight;
   const originalTrack = Math.max(1, maxScroll - statementSpan - wordmarkSpan);
   const p = clamp(scrolled / originalTrack, 0, 1);
@@ -2147,7 +2155,7 @@ function updateStickyHero() {
     const showAi1 = p > 0.04;
     const showAi2 = p > 0.26;
     const showClaim = p > 0.46 && p <= 0.62;
-    const showQuestion = p > 0.62 && t < 0.22;
+    const showQuestion = p > 0.62 && t < 0.15;
     const showDark = p > 0.62;
     chatAi.style.opacity = showAi1 ? "1" : "0";
     chatAi2.style.opacity = showAi2 ? "1" : "0";
@@ -2160,8 +2168,9 @@ function updateStickyHero() {
     questionFirst.style.opacity = showQuestion && p < .79 ? "1" : "0";
     questionSecond.style.opacity = showQuestion && p >= .79 ? "1" : "0";
     questionFirst.style.transform = questionSecond.style.transform = "none";
+    const statementVisible = [t >= .20 && t < .54,t >= .59,t >= .68,t >= .84];
     [statementTitle, statementLine1, statementLine2, statementLine3].forEach((el,i) => {
-      el.style.opacity = t >= [0.32,0.49,0.66,0.84][i] && w < .24 ? "1" : "0";
+      el.style.opacity = statementVisible[i] && w < .24 ? "1" : "0";
       el.style.transform = "none";
       el.style.filter = "none";
     });
@@ -2217,7 +2226,7 @@ function updateStickyHero() {
 
   // Beat 5: first thought appears and leaves; then the question takes its place.
   const qIn = ease(clamp((p - 0.65) / 0.07, 0, 1));
-  const qOut = ease(clamp(t / 0.24, 0, 1));
+  const qOut = ease(clamp(t / 0.15, 0, 1));
   layerQuestion.style.opacity = (qIn * (1 - qOut)).toFixed(4);
   layerQuestion.style.transform = `scale(${(0.90 + 0.10 * qIn + .035 * qOut).toFixed(4)})`;
   layerQuestion.style.filter = `blur(${(14 * (1 - qIn) + 8*qOut).toFixed(2)}px)`;
@@ -2229,9 +2238,14 @@ function updateStickyHero() {
   questionSecond.style.opacity = secondIn.toFixed(4);
   questionSecond.style.transform = `translateY(${(12*(1-secondIn)).toFixed(2)}px)`;
 
-  // After the question is fully gone, reveal the headline and each line in place.
+  // The standalone title leaves completely before the two-line promise appears.
   const statementOut = ease(clamp(w/.23,0,1));
-  [[statementTitle,.30,.18],[statementLine1,.49,.16],[statementLine2,.67,.16],[statementLine3,.84,.12]].forEach(([el,start,duration]) => {
+  const titleIn = ease(clamp((t-.20)/.10,0,1));
+  const titleOut = ease(clamp((t-.43)/.11,0,1));
+  statementTitle.style.opacity = (titleIn*(1-titleOut)).toFixed(4);
+  statementTitle.style.transform = `translateY(${(14*(1-titleIn)-14*titleOut).toFixed(2)}px) scale(${(.98+.02*titleIn+.025*titleOut).toFixed(4)})`;
+  statementTitle.style.filter = `blur(${(6*(1-titleIn)+7*titleOut).toFixed(2)}px)`;
+  [[statementLine1,.59,.11],[statementLine2,.68,.11],[statementLine3,.84,.08]].forEach(([el,start,duration]) => {
     const v = ease(clamp((t-start)/duration,0,1));
     el.style.opacity = (v*(1-statementOut)).toFixed(4);
     el.style.transform = `translateY(${(14*(1-v)-10*statementOut).toFixed(2)}px) scale(${(.98+.02*v+.025*statementOut).toFixed(4)})`;
