@@ -1528,6 +1528,11 @@ html,body { background:#000; }
 #layer-wordmark #blue-silence-wordmark {width:100%;margin:0;line-height:0;font-size:0;}
 #layer-wordmark .brand-artwork {display:block;width:min(100%,1180px);height:auto;max-width:100%;margin:0 auto;mix-blend-mode:screen;object-fit:contain;}
 @media(max-width:480px){#layer-wordmark .brand-artwork{width:100%;}}
+
+/* Composite the artwork against the stage at the layer boundary, not inside its filtered stacking context. */
+#layer-wordmark {mix-blend-mode:screen;isolation:auto;background:transparent;}
+#layer-wordmark .brand-image-lockup,#layer-wordmark #blue-silence-wordmark {background:transparent;isolation:auto;}
+#layer-wordmark .brand-artwork {mix-blend-mode:normal;background:transparent;}
 </style>
 </head>
 <body>
