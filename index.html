@@ -1493,6 +1493,21 @@ html,body { background:#000; }
  #question-first,#question-second {transform:none!important;}
 }
 
+
+/* Give the promise its own editorial hierarchy. */
+#layer-statement .statement-inner {max-width:1080px;text-align:center;}
+#layer-statement h2 {font-size:clamp(39px,6.4vw,80px);line-height:1.19;font-weight:700;letter-spacing:-.035em;margin:0 0 clamp(28px,4.3vw,56px);}
+#layer-statement .statement-copy {gap:3px;}
+#layer-statement .statement-copy p {font-size:clamp(30px,3.85vw,54px);line-height:1.3;font-weight:650;color:#f5f5f7;letter-spacing:-.032em;word-spacing:.045em;word-break:keep-all;}
+#layer-statement .statement-copy strong {color:#9ecbff;font-weight:720;}
+#layer-statement .statement-note {font-size:clamp(16px,1.7vw,23px);line-height:1.5;letter-spacing:-.012em;color:#a1a1a6;margin:clamp(21px,3.3vw,42px) 0 0;word-break:keep-all;}
+@media(max-width:520px) {
+  #layer-statement h2 {font-size:clamp(34px,8.1vw,42px);margin-bottom:30px;}
+  #layer-statement .statement-copy p {font-size:clamp(26px,6.9vw,34px);line-height:1.37;}
+  #layer-statement .statement-copy {gap:6px;}
+  #layer-statement .statement-note {font-size:16px;margin-top:25px;}
+}
+
 </style>
 </head>
 <body>
@@ -1538,9 +1553,10 @@ html,body { background:#000; }
       <div class="statement-inner">
         <h2 id="intro-statement-title" class="statement-beat">그래서 만들었습니다.</h2>
         <div class="statement-copy">
-          <p id="statement-line-one" class="statement-beat">말로 끝내지 않고, <strong>원본을 보존하고,</strong></p>
-          <p id="statement-line-two" class="statement-beat"><strong>실행 증거로 확인하는</strong> AI 작업 하네스.</p>
+          <p id="statement-line-one" class="statement-beat"><strong>원본을</strong> 보존하고,</p>
+          <p id="statement-line-two" class="statement-beat"><strong>실행 증거로</strong> 확인합니다.</p>
         </div>
+        <p id="statement-line-three" class="statement-beat statement-note">말로 끝내지 않는 AI 작업 하네스.</p>
       </div>
     </div>
     <div id="layer-wordmark" class="sticky-layer" aria-label="Blue-Silence">
@@ -1890,6 +1906,7 @@ const questionSecond = document.getElementById("question-second");
 const statementTitle = document.getElementById("intro-statement-title");
 const statementLine1 = document.getElementById("statement-line-one");
 const statementLine2 = document.getElementById("statement-line-two");
+const statementLine3 = document.getElementById("statement-line-three");
 const wordmark = document.getElementById("layer-wordmark");
 const scrollCue = document.getElementById("scroll-cue");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1899,7 +1916,7 @@ function clamp(v, min, max) {
 }
 
 function updateStickyHero() {
-  if (!track || !layerMsg || !chatAi || !chatAi2 || !layerClaim || !heroDarkBg || !layerQuestion || !questionFirst || !questionSecond || !statementTitle || !statementLine1 || !statementLine2 || !wordmark) return;
+  if (!track || !layerMsg || !chatAi || !chatAi2 || !layerClaim || !heroDarkBg || !layerQuestion || !questionFirst || !questionSecond || !statementTitle || !statementLine1 || !statementLine2 || !statementLine3 || !wordmark) return;
   const maxScroll = Math.max(1, track.offsetHeight - window.innerHeight);
   const scrolled = clamp(-track.getBoundingClientRect().top, 0, maxScroll);
   // Preserve the original 700vh story beats, then continue on the same pinned stage.
@@ -1927,8 +1944,8 @@ function updateStickyHero() {
     questionFirst.style.opacity = showQuestion && p < .79 ? "1" : "0";
     questionSecond.style.opacity = showQuestion && p >= .79 ? "1" : "0";
     questionFirst.style.transform = questionSecond.style.transform = "none";
-    [statementTitle, statementLine1, statementLine2].forEach((el,i) => {
-      el.style.opacity = t >= [0.32,0.49,0.66][i] && w < .24 ? "1" : "0";
+    [statementTitle, statementLine1, statementLine2, statementLine3].forEach((el,i) => {
+      el.style.opacity = t >= [0.32,0.49,0.66,0.84][i] && w < .24 ? "1" : "0";
       el.style.transform = "none";
       el.style.filter = "none";
     });
@@ -1998,7 +2015,7 @@ function updateStickyHero() {
 
   // After the question is fully gone, reveal the headline and each line in place.
   const statementOut = ease(clamp(w/.23,0,1));
-  [[statementTitle,.30,.18],[statementLine1,.49,.16],[statementLine2,.67,.16]].forEach(([el,start,duration]) => {
+  [[statementTitle,.30,.18],[statementLine1,.49,.16],[statementLine2,.67,.16],[statementLine3,.84,.12]].forEach(([el,start,duration]) => {
     const v = ease(clamp((t-start)/duration,0,1));
     el.style.opacity = (v*(1-statementOut)).toFixed(4);
     el.style.transform = `translateY(${(14*(1-v)-10*statementOut).toFixed(2)}px) scale(${(.98+.02*v+.025*statementOut).toFixed(4)})`;
