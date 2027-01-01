@@ -1630,6 +1630,29 @@ html,body { background:#000; }
   #states .growth-number,#states .growth-size,#states .growth-detail {font-size:10px;}
   #states .mascot-demo-panel {margin-top:92px;}
 }
+/* Each content group reads as its own viewport without splitting its content. */
+#states {padding:0;}
+#states .mascot-explain-panel,
+#states .mascot-demo-panel,
+#states .mascot-growth-strip {
+  box-sizing:border-box;
+  min-height:100vh;
+  min-height:100svh;
+  margin-top:0;
+  padding:78px 0 48px;
+}
+#states .mascot-explain-panel,#states .mascot-demo-panel {place-items:center;}
+#states .mascot-growth-strip {
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+}
+@media(max-width:480px) {
+  #states .mascot-explain-panel,#states .mascot-demo-panel,#states .mascot-growth-strip {
+    margin-top:0;
+    padding:66px 0 36px;
+  }
+}
 </style>
 </head>
 <body>
