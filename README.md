@@ -401,7 +401,7 @@ This roadmap distinguishes **partially implemented capabilities** from **not yet
 - Dynamic multi-agent graph assignment, conflict management and selective re-execution beyond bounded independent tasks.
 - General multi-language project intelligence and extensible worker/tool plugins.
 - Actual OS-level sandboxing for untrusted code; scoped local execution is not a sandbox.
-- Optional external runtime integration through a narrow public interface, without a mandatory private engine dependency.
+- Optional external runtime integration through a narrow public interface, without making an external runtime mandatory.
 
 **Validation is separate from implementation.** Fair, same-model Terminal-Bench comparisons, actual token/cost efficiency, and larger real-project success rates will be published only after reproducible measurements. No unmeasured performance claim belongs in this roadmap.
 
