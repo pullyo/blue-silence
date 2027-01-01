@@ -1723,6 +1723,43 @@ html,body { background:#000; }
   #states .mascot-demo-panel .seg-btn {padding:0 9px;}
   #states .mascot-state-detail .stage-desc {font-size:16px;}
 }
+/* Language toggle mirrors the restrained top navigation. */
+.language-switch {
+  position:fixed;top:max(16px,env(safe-area-inset-top));right:max(20px,env(safe-area-inset-right));
+  display:flex;align-items:center;justify-content:center;gap:2px;z-index:101;background:transparent;
+}
+.language-switch button {
+  appearance:none;position:relative;min-width:38px;min-height:44px;margin:0;padding:0 8px;
+  border:0;background:transparent;color:#a1a1a6;font:500 12px/1 var(--font-sans);cursor:pointer;
+}
+.language-switch button[aria-pressed=true] {color:#fff;}
+.language-switch button[aria-pressed=true]::after {
+  content:"";position:absolute;left:50%;bottom:6px;transform:translateX(-50%);
+  width:15px;height:2px;border-radius:2px;background:#2874ff;
+}
+.language-switch button:hover {color:white;}
+.language-switch button:focus-visible {outline:1px solid #347dff;outline-offset:-3px;border-radius:6px;}
+html[lang=en] {--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif;}
+html[lang=en] #layer-question .question-beat,
+html[lang=en] #layer-statement #intro-statement-title,
+html[lang=en] #layer-statement .statement-copy p,
+html[lang=en] #states .section-title,
+html[lang=en] .site-v2 h2,
+html[lang=en] .growth-title {word-break:normal;overflow-wrap:anywhere;word-spacing:normal;}
+html[lang=en] .site-v2 h2 {font-size:clamp(38px,5.7vw,68px);}
+html[lang=en] .site-v2 .lead,html[lang=en] #states .section-sub,html[lang=en] .growth-description {word-break:normal;word-spacing:normal;max-width:52ch;}
+html[lang=en] #states .mascot-state-detail .stage-desc {word-break:normal;}
+@media(max-width:480px) {
+  .language-switch {top:max(10px,env(safe-area-inset-top));right:max(4px,env(safe-area-inset-right));}
+  .language-switch button {min-width:44px;padding:0;font-size:11px;}
+  .language-switch button[aria-pressed=true] {display:none;}
+  nav.global-nav,nav.global-nav.is-dark {left:50%;max-width:calc(100% - 96px);padding:0 3px;}
+  nav.global-nav .nav-links a,nav.global-nav.is-dark .nav-links a {padding:0 clamp(4px,1.8vw,8px);font-size:11px;}
+  html[lang=en] .site-v2 h2 {font-size:clamp(30px,8.8vw,40px);}
+  html[lang=en] #layer-statement .statement-copy p {font-size:clamp(23px,6.2vw,30px);}
+  html[lang=en] #layer-question .question-beat {font-size:clamp(30px,8vw,42px);}
+  html[lang=en] #states .growth-title {font-size:clamp(30px,8vw,38px);}
+}
 </style>
 </head>
 <body>
@@ -1741,6 +1778,10 @@ html,body { background:#000; }
     <a href="#usage">사용법</a>
   </div>
 </nav>
+<div class="language-switch" role="group" aria-label="언어 선택">
+  <button type="button" data-site-lang="ko" aria-pressed="true" aria-label="한국어" lang="ko">KO</button>
+  <button type="button" data-site-lang="en" aria-pressed="false" aria-label="영어" lang="en">EN</button>
+</div>
 
 <header id="top" class="hero-sticky-track">
   <span id="intro" class="statement-anchor" aria-hidden="true"></span>
@@ -1951,6 +1992,250 @@ cd blue-silence
 <div id="toast" role="status" aria-live="polite">복사했습니다</div>
 
 <script>
+
+// Local, offline localization: keep canonical Korean text and translate in place.
+const SITE_EN = Object.freeze({
+  "소개": "Intro",
+  "기능": "Features",
+  "개발 현황": "Status",
+  "사용법": "Guide",
+  "나": "You",
+  "여기 이 부분을 수정해 줄 수 있을까?": "Could you fix this part?",
+  "네, 이 부분을 수정해 드릴게요.": "Sure, I'll fix it for you.",
+  "요청하신 부분 모두 수정했어요.": "I've fixed everything you asked for.",
+  "방금": "Just now",
+  "AI가": "AI says,",
+  "“다 고쳤대요.”": "“All fixed.”",
+  "만약 고쳤는데,": "But what if it made a fix…",
+  "제대로 고쳐지지": "and the fix didn't work",
+  "않았더라면?": "as intended?",
+  "그래서 만들었습니다.": "That's why we built it.",
+  "원본을": "Preserve",
+  "보존하고,": "the original,",
+  "실행 증거로": "Verify",
+  "확인합니다.": "with execution evidence.",
+  "말로 끝내지 않는 AI 작업 하네스.": "An AI work harness that goes beyond words.",
+  "작업의 상태를": "Work status,",
+  "한눈에.": "at a glance.",
+  "블루씰의 마스코트는 대기부터 작업, 검수까지 진행 상황을 보여줍니다. 독립 검수와 테스트를 통과해야 완료로 표시됩니다.": "Blue Silence's mascot shows each stage, from waiting to working and review. Completion is shown only after independent review and tests pass.",
+  "작은 빛": "It all started with",
+  "한 점에서": "a single",
+  "시작.": "spark.",
+  "SEED에서 눈과 표정이 생기고(AWAKEN), 몸집을 키워(GROW) 지금의 블루씰(ASCEND)이 되었습니다.": "A SEED gained eyes and a smile (AWAKEN), grew larger (GROW), and became the Blue Silence mascot we know today (ASCEND).",
+  "상태 미리보기 · 시뮬레이션": "Status preview · Simulation",
+  "대기": "Ready",
+  "작업 중": "Working",
+  "검수 통과": "Verified",
+  "조용히 대기 중": "Quietly standing by",
+  "사용자의 지시와 승인을 기다립니다.": "Waiting for your instruction and approval.",
+  "흐름 재생": "Play sequence",
+  "왜 블루씰인가요?": "Why Blue Silence?",
+  "AI가 고친 코드를,": "AI changed your code.",
+  "그대로 믿을 필요는 없어요.": "You don't have to take its word for it.",
+  "AI에게 일을 맡기는 건 편리하지만, 실제로 제대로 끝냈는지는 별개의 문제죠. 블루씰은 수정한 내용과 실행 결과를 확인하고, 문제가 있으면 필요한 부분만 다시 작업하는 도구입니다.": "Delegating work to AI is convenient. Knowing whether it's actually done is another matter. Blue Silence checks changes and execution results, and reworks only what's necessary when an issue is found.",
+  "원본은 지켜요.": "Keep the original safe.",
+  "지원되는 작업은 별도 사본에서 진행합니다. 검증 전까지 기존 파일을 덮어쓰지 않습니다.": "Supported tasks run on a separate copy. Original files are not overwritten before verification.",
+  "허락한 만큼만.": "Only what you approve.",
+  "어떤 파일을 수정하고 어떤 작업을 실행할지 먼저 확인받습니다.": "You approve which files are changed and which actions can run first.",
+  "정말 되는지 확인.": "Check that it actually works.",
+  "수정한 AI의 완료 보고뿐 아니라 별도 검수와 테스트 결과를 확인합니다.": "Go beyond the AI's completion report with separate review and test results.",
+  "문제는 다시 고쳐요.": "Fix what went wrong.",
+  "지원되는 경로에서는 실패한 부분과 영향을 받은 작업을 찾아 재승인 후 복구합니다.": "In supported workflows, failed and affected tasks are identified and repaired after renewed approval.",
+  "처음이라면 모델 없이 먼저 체험해 보세요.": "New here? Try it without a model.",
+  "무료 공개 데모로 실패 감지와 복구를 확인할 수 있습니다.": "Explore failure detection and recovery with the free public demo.",
+  "설치 방법 보기": "Installation guide",
+  "실제 실행 기록": "Real execution record",
+  "실패해도,": "When something fails,",
+  "끝이라고 하지 않아요.": "it doesn't have to end there.",
+  "무료 배송 기능을 추가하는 합성 프로젝트에서 실제 Codex 작업을 수행했습니다. 검수는 통과했지만 테스트가 남은 오류를 찾아냈고, 새 승인 후 수정하여 동일한 테스트를 통과했습니다.": "We ran real Codex work on a synthetic project adding free shipping. Review passed, but a test caught a remaining error. After fresh approval, a repair passed the same tests.",
+  "첫 테스트 · 오류 발견": "First test run · Error found",
+  "복구 후 · 모두 통과": "After repair · All passed",
+  "실행 절차 및 검증 근거 ↗": "Execution and verification evidence ↗",
+  "blusil · 실제 Codex": "blusil · Real Codex",
+  "터미널 실행 기록": "Terminal execution record",
+  "약 22초의 실제 PTY 출력을 편집한 GIF입니다. 특정 합성 예제의 결과이며 모든 프로젝트의 성공을 보장하지 않습니다.": "This GIF shows about 22 seconds of edited real PTY output from one synthetic example. It does not guarantee success on every project.",
+  "증거 기록 ↗": "Evidence record ↗",
+  "작동 방식": "How it works",
+  "맡기고,": "Delegate,",
+  "확인하고,": "verify,",
+  "끝냅니다.": "finish.",
+  "복잡하게 보이지만 흐름은 간단해요. 중요한 결정은 사용자가 직접 통제할 수 있습니다.": "The workflow is simple, even when the task is complex. You remain in control of important decisions.",
+  "01 · 요청": "01 · Request",
+  "하고 싶은 일": "Describe your goal",
+  "작업 목표를 입력하면 프로젝트와 변경 범위를 분석합니다.": "Enter a goal to analyze the project and the scope of changes.",
+  "02 · 계획": "02 · Plan",
+  "실행 범위 확인": "Review the scope",
+  "작업을 나누고 중요한 단계는 승인을 기다립니다.": "Tasks are separated, and important steps wait for your approval.",
+  "03 · 실행": "03 · Execute",
+  "사본에서 수정": "Work on a copy",
+  "정해진 범위만 수정하고 독립 검수와 테스트를 진행합니다.": "Only the agreed scope is modified, then independently reviewed and tested.",
+  "04 · 결과": "04 · Result",
+  "증거로 확인": "Verify with evidence",
+  "통과한 결과와 변경 내용을 사용자에게 보여줍니다.": "See the verified results and what changed.",
+  "↺ 실패했을 때": "↺ If a step fails",
+  "실패 원인과 범위를 확인 → 새 승인 → 필요한 부분만 복구 → 다시 검증. 증거가 부족하면 성공으로 처리하지 않습니다.": "Identify the cause and scope → obtain fresh approval → repair only what's needed → verify again. Insufficient evidence is never treated as success.",
+  "개발자를 위한 구조와 연결 방식": "Architecture and integrations for developers",
+  "문맥 탐색 → 작업 계획 → 실행 통제 → Worker·모델 어댑터 → 독립 검증. SQLite에 상태·실행 영수증을 기록하며 작업별 실제 지원 범위가 다릅니다. 제한된 Codex 프로젝트 수정, 선택적 로컬 대화 연동 및 모델 없는 오프라인 데모를 지원합니다.": "Context discovery → task planning → execution control → worker/model adapter → independent verification. State and execution receipts are recorded in SQLite; supported scopes vary by task. Bounded Codex project edits, optional local chat integration, and a model-free offline demo are supported.",
+  "공개 아키텍처 자세히 보기 ↗": "Explore the public architecture ↗",
+  "투명한 개발 현황 · 2027.01.01": "Development status · Jan 1, 2027",
+  "지금 할 수 있는 것,": "What works today,",
+  "아직 검증 중인 것.": "and what we're still validating.",
+  "지금 설치할 수 있는 기능과 로컬에서 개발 중인 기능을 구분해서 공개합니다.": "We distinguish features you can install today from those still being developed locally.",
+  "현재 공개판": "Public release",
+  "바로 체험 가능": "Ready to try",
+  "무료 오프라인 모의 작업자 데모 (PyPI 0.1.0)": "Free offline mock-worker demo (PyPI 0.1.0)",
+  "공개 소스 체크아웃의 제한된 실제 프로젝트 수정·검수": "Bounded real project edits and review from the public source checkout",
+  "기존 파일 보존 및 실행 기록 확인": "Original-file preservation and execution records",
+  "미배포 개발판": "Unreleased development build",
+  "확장 작업 검증 중": "Expanded workflows under validation",
+  "승인된 구체적 범위의 Python 파일 5~8개 통합 작업 검증": "Integrated work across 5–8 Python files within an explicitly approved scope",
+  "실제 Docker 컨테이너의 합성 실패·복구·재검수": "Synthetic failure, recovery and re-review in real Docker containers",
+  "공개 테스트 파일의 쓰기 차단과 동적 의존 관계 검증": "Write protection for public test files and dynamic dependency validation",
+  "개발·검증 예정": "Planned or unverified",
+  "아직 약속하지 않아요": "Not yet promised",
+  "공식 Terminal-Bench 공정 비교 점수": "Fair official Terminal-Bench comparison scores",
+  "실제 모델 성능·작업당 토큰 절감 효과": "Real model performance and token savings per task",
+  "범용 OS 수준 격리와 완전한 자율 실행": "General OS-level isolation and fully autonomous execution",
+  "Python 시험 · 2순위 개발판": "Python tests · Priority 2 development build",
+  "Rust 시험 · 기존 통과": "Rust tests · Previously passed",
+  "공식 벤치 실행 · 아직 미측정": "Official benchmark runs · Not measured",
+  "위 시험은 변경 전후 회귀 시험과 별도 조건부 시험을 합친 검증 수치이며 실제 AI 작업 성공률이 아닙니다. 공개 v0.1.0 패키지에 개발판 변경이 포함되었다는 뜻도 아닙니다.": "These counts combine regression tests before and after changes with separate conditional tests. They are not real AI task success rates, nor do they imply that development changes are included in public v0.1.0.",
+  "상황별 사용법": "Usage examples",
+  "어떤 일부터 맡길까요?": "What would you like to delegate?",
+  "아래에서 상황을 선택하면 공개 소스의 실행 예시를 확인할 수 있어요.": "Select a scenario to see a command from the public source.",
+  "데모 체험": "Try demo",
+  "초기 설정": "Setup",
+  "문서·파일": "Documents",
+  "Python 함수": "Python function",
+  "원인 탐색": "Find the cause",
+  "병렬 수정": "Parallel edits",
+  "모델 없이 흐름만 먼저 보고 싶을 때": "Explore the workflow without a model",
+  "AI 모델 호출 없이 합성 데모로 병렬 작업, 검수 실패 감지, 선택적 복구 과정을 확인합니다.": "See parallel tasks, review failure detection, and selective recovery in a synthetic demo without calling an AI model.",
+  "복사": "Copy",
+  "무료 데모": "Free demo",
+  "한 줄로 시작하세요.": "Start with one command.",
+  "먼저 Python 3.11 이상과 uv, Git이 필요합니다. 모델 계정이나 API 키 없이 공개 v0.1.0 합성 데모를 바로 체험할 수 있어요. 최초 설치에는 인터넷 연결이 필요할 수 있습니다.": "You'll need Python 3.11 or newer, uv, and Git. Try the public v0.1.0 synthetic demo without a model account or API key. The initial installation may require an internet connection.",
+  "명령 복사": "Copy command",
+  "GitHub에서 보기 ↗": "View on GitHub ↗",
+  "PyPI 패키지 ↗": "PyPI package ↗",
+  "설치 안내 ↗": "Installation guide ↗",
+  "AI 연결 및 실제 프로젝트 작업 설정": "Connect AI and set up real project work",
+  "공개 소스에서 지원하는 경로를 사용하세요. Codex 공식 CLI와 해당 모델 이용 권한이 필요합니다. 데모와 실제 모델 실행은 다릅니다.": "Use the supported workflows in the public source. The official Codex CLI and access to the model are required. A demo is different from real model execution.",
+  "지원 환경과 주의사항": "Supported environments and cautions",
+  "macOS·Linux, Windows는 WSL2 환경을 사용하세요. 사본 작업은 실행 범위를 통제하기 위한 구조이며, 범용 OS 보안 격리를 보장하지 않습니다. 신뢰하는 프로젝트의 작업만 승인하세요. 모든 모델과 작업 유형에서 자동 복구, 실시간 중단, 성능 개선이 증명된 것은 아닙니다.": "Use macOS or Linux, or WSL2 on Windows. Working on a copy controls the execution scope; it does not guarantee general OS-level security isolation. Approve work only on projects you trust. Automatic recovery, real-time interruption and performance improvements have not been proven for every model and task type.",
+  "문제 제보": "Report an issue",
+  "복사했습니다": "Copied",
+  "Blue Silence 홈": "Blue Silence home",
+  "주요 메뉴": "Main navigation",
+  "아래로 스크롤": "Scroll down",
+  "작은 빛에서 블루씰 마스코트까지 네 단계 성장": "Four growth stages from a tiny spark to the Blue Silence mascot",
+  "마스코트의 성장 과정": "Mascot growth stages",
+  "마스코트 상태 선택": "Select mascot status",
+  "블루씰 상태별 마스코트": "Blue Silence mascot showing the current status",
+  "실제 Codex 합성 프로젝트 터미널 실행: 수정, 테스트 실패 1개, 복구, 4개 테스트 통과": "Real Codex terminal run on a synthetic project: edit, one failing test, repair, all four tests passing",
+  "블루씰 작업 흐름": "Blue Silence workflow",
+  "개발판 검증 지표": "Development build verification metrics",
+  "상황별 기능 선택": "Choose a scenario",
+  "검수 통과 상태의 블루씰": "Blue Silence mascot in the verified state",
+  "언어 선택": "Language",
+  "한국어": "Korean",
+  "영어": "English",
+  "대기 중": "Waiting",
+  "사본에서 작업 중": "Working on a copy",
+  "원본을 보존하고 승인받은 범위만 수정합니다.": "Preserving the original and changing only the approved scope.",
+  "검수를 통과했습니다": "Verification passed",
+  "이 예시에서는 독립 검수와 테스트를 통과했어요.": "In this example, independent review and tests passed.",
+  "독립 검수 중": "Independent review in progress",
+  "변경 범위와 테스트 결과를 확인합니다.": "Checking the change scope and test results.",
+  "초기 설정을 마치고 자연어로 쓰고 싶을 때": "Set up and start using natural language",
+  "한국어를 포함한 7개 언어와 모델, 권한을 설정한 뒤 대화·코딩·문서·추론 요청을 전달합니다.": "Configure a model, permissions and one of seven languages including Korean, then make chat, coding, document and reasoning requests.",
+  "HWPX 문서나 단일 파일을 조심스럽게 수정할 때": "Carefully edit an HWPX document or a single file",
+  "원본을 유지한 채 승인한 텍스트 구간만 사본에 반영하고 구조·구문 오류를 확인합니다.": "Apply only approved text changes to a copy, then check for structural and syntax errors while preserving the original.",
+  "Python 프로젝트의 특정 함수 오류를 잡을 때": "Fix a specific function in a Python project",
+  "지정한 함수 범위를 좁혀 수정하고, 실패한 테스트 정보를 바탕으로 정해진 한도에서 사본 수정안을 검증합니다.": "Narrow the change to a specified function and validate the proposed copy within defined limits using failing test information.",
+  "어느 함수가 문제인지 모를 때": "When you don't know which function is faulty",
+  "사본에서 테스트를 먼저 실행해 오류가 발생한 함수를 찾고, 원인이 분명할 때만 수정안을 제안합니다.": "Run tests on a copy first to locate the failing function, proposing changes only when the cause is clear.",
+  "독립적인 파일 두 개를 함께 수정할 때": "Edit two independent files together",
+  "지원되는 공개 경로에서 독립적인 두 파일의 수정 제안을 나누고 별도 검수 단계에서 변경안을 검토합니다.": "In the supported public workflow, separate proposals for two independent files and review the changes in a separate verification step.",
+  "직접 선택해 복사해 주세요": "Select and copy the command manually.",
+  "blue-silence — AI가 “다 고쳤대요.”": "Blue Silence — AI says, “All fixed.”"
+});
+const siteOriginalText = new WeakMap();
+const siteOriginalAttrs = new WeakMap();
+const siteLangKey = "blusil-site-language";
+function chooseSiteLanguage(query, saved, browser) {
+  if (query === "ko" || query === "en") return query;
+  if (saved === "ko" || saved === "en") return saved;
+  return /^ko(?:-|$)/i.test(browser || "") ? "ko" : "en";
+}
+let siteStoredLanguage = null;
+try { siteStoredLanguage = localStorage.getItem(siteLangKey); } catch (_) {}
+let siteLanguage = chooseSiteLanguage(new URLSearchParams(location.search).get("lang"), siteStoredLanguage, navigator.language || navigator.languages?.[0]);
+function siteT(text) {
+  return siteLanguage === "en" && Object.prototype.hasOwnProperty.call(SITE_EN,text) ? SITE_EN[text] : text;
+}
+function setSiteText(id, korean) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = siteT(korean);
+  if (el.firstChild) siteOriginalText.set(el.firstChild,korean);
+}
+function translateSiteNode(node) {
+  if (!node.parentElement || node.parentElement.closest("script,style,svg,code,pre")) return;
+  let original = siteOriginalText.get(node);
+  if (original === undefined) {
+    const raw = node.nodeValue;
+    const key = raw.trim();
+    if (!Object.prototype.hasOwnProperty.call(SITE_EN,key)) return;
+    original = raw;
+    siteOriginalText.set(node,original);
+  }
+  const key = original.trim();
+  node.nodeValue = siteLanguage === "ko" ? original : original.replace(key,siteT(key));
+}
+function setSiteLanguage(lang, save=false) {
+  if (lang !== "ko" && lang !== "en") return;
+  siteLanguage = lang;
+  document.documentElement.lang = lang;
+  document.title = siteT("blue-silence — AI가 “다 고쳤대요.”");
+  const walker = document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) translateSiteNode(walker.currentNode);
+  for (const el of document.querySelectorAll("[aria-label],[alt],[title],[placeholder]")) {
+    let originals = siteOriginalAttrs.get(el);
+    if (!originals) {originals = new Map();siteOriginalAttrs.set(el,originals);}
+    for (const attr of ["aria-label","alt","title","placeholder"]) {
+      if (!el.hasAttribute(attr)) continue;
+      if (!originals.has(attr)) {
+        const ko = el.getAttribute(attr);
+        if (!Object.prototype.hasOwnProperty.call(SITE_EN,ko)) continue;
+        originals.set(attr,ko);
+      }
+      el.setAttribute(attr,siteT(originals.get(attr)));
+    }
+  }
+  for (const btn of document.querySelectorAll("[data-site-lang]")) {
+    btn.setAttribute("aria-pressed",String(btn.dataset.siteLang === lang));
+  }
+  const demo = document.querySelector(".demo-frame img");
+  if (demo) {
+    const next = demo.getAttribute("src").replace(/\.(ko|en)\.gif$/, "."+lang+".gif");
+    if (demo.getAttribute("src") !== next) demo.setAttribute("src",next);
+  }
+  const arch = document.querySelector("#architecture details a.blue-link");
+  if (arch) arch.setAttribute("href",lang === "en"
+    ? "https://github.com/pullyo/blue-silence/blob/main/README.md#architecture"
+    : "https://github.com/pullyo/blue-silence/blob/main/README.ko.md#구조");
+  if (save) {
+    try { localStorage.setItem(siteLangKey,lang); } catch (_) {}
+    const url = new URL(location.href);
+    if (url.searchParams.has("lang")) {
+      url.searchParams.set("lang",lang);
+      history.replaceState(history.state,"",url.href);
+    }
+  }
+  requestAnimationFrame(() => {updateStickyHero();updateGlassNav();});
+}
+
 const STATES = {
   ready: {
     label: "READY",
@@ -2031,8 +2316,8 @@ function applyState(key) {
 
   const stage = document.getElementById("stage");
   stage.className = "stage state-" + key;
-  document.getElementById("stage-title").textContent = s.title;
-  document.getElementById("stage-desc").textContent = s.desc;
+  setSiteText("stage-title",s.title);
+  setSiteText("stage-desc",s.desc);
 
   document.querySelectorAll(".seg-btn").forEach(btn => {
     const active = btn.dataset.state === key;
@@ -2054,8 +2339,8 @@ document.getElementById("sim-run-btn").addEventListener("click", () => {
   simTimer = setTimeout(() => {
     applyState("working");
     simTimer = setTimeout(() => {
-      document.getElementById("stage-title").textContent = "독립 검수 중";
-      document.getElementById("stage-desc").textContent = "변경 범위와 테스트 결과를 확인합니다.";
+      setSiteText("stage-title","독립 검수 중");
+      setSiteText("stage-desc","변경 범위와 테스트 결과를 확인합니다.");
       simTimer = setTimeout(() => {
         applyState("verified");
         simTimer = null;
@@ -2072,8 +2357,8 @@ document.querySelectorAll(".p-tab").forEach(btn => {
       b.classList.toggle("active", active);
       b.setAttribute("aria-selected", active ? "true" : "false");
     });
-    document.getElementById("tab-title").textContent = t.title;
-    document.getElementById("tab-desc").textContent = t.desc;
+    setSiteText("tab-title",t.title);
+    setSiteText("tab-desc",t.desc);
     document.getElementById("tab-cmd").textContent = t.cmd;
   });
 });
@@ -2081,7 +2366,7 @@ document.querySelectorAll(".p-tab").forEach(btn => {
 let toastTimer = null;
 function showToast(msg) {
   const el = document.getElementById("toast");
-  el.textContent = msg;
+  setSiteText("toast",msg);
   el.classList.add("show");
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
@@ -2313,6 +2598,16 @@ window.addEventListener("scroll", () => {
 window.addEventListener("resize", () => { updateStickyHero(); updateGlassNav(); }, { passive: true });
 updateStickyHero();
 updateGlassNav();
+setSiteLanguage(siteLanguage);
+document.querySelectorAll("[data-site-lang]").forEach(btn => {
+  btn.addEventListener("click",() => {
+    const hadFocus = document.activeElement === btn;
+    setSiteLanguage(btn.dataset.siteLang,true);
+    if (hadFocus && getComputedStyle(btn).display === "none") {
+      document.querySelector('[data-site-lang][aria-pressed="false"]')?.focus();
+    }
+  });
+});
 </script>
 </body>
 </html>
