@@ -1508,6 +1508,20 @@ html,body { background:#000; }
   #layer-statement .statement-note {font-size:16px;margin-top:25px;}
 }
 
+
+/* Use the existing project mark as a distinctive, quiet brand lockup. */
+#layer-wordmark .brand-lockup {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(18px,2.6vw,36px);width:100%;max-width:1250px;}
+#layer-wordmark .brand-symbol {display:block;width:clamp(86px,11.8vw,150px);height:auto;object-fit:contain;flex:0 0 auto;}
+#blue-silence-wordmark {font-size:clamp(41px,8.8vw,128px);font-weight:680;letter-spacing:-.051em;line-height:1.08;white-space:nowrap;}
+#blue-silence-wordmark .brand-blue {color:#91c5ff;}
+#blue-silence-wordmark .brand-hyphen {color:#91c5ff;opacity:.82;margin-inline:.015em;}
+#blue-silence-wordmark .brand-silence {color:#f5f5f7;}
+@media(max-width:420px) {
+  #layer-wordmark .brand-symbol {width:84px;}
+  #blue-silence-wordmark {font-size:clamp(36px,10vw,42px);}
+  #layer-wordmark .brand-lockup {gap:23px;}
+}
+
 </style>
 </head>
 <body>
@@ -1560,7 +1574,7 @@ html,body { background:#000; }
       </div>
     </div>
     <div id="layer-wordmark" class="sticky-layer" aria-label="Blue-Silence">
-      <h2 id="blue-silence-wordmark">Blue-Silence</h2>
+      <div class="brand-lockup"><img class="brand-symbol" src="https://raw.githubusercontent.com/pullyo/blue-silence/fd34ec760f248c5108b3c26ad5dce1918eaa7f99/docs/legacy-artwork.png" width="1024" height="1024" alt="" aria-hidden="true" decoding="async"><h2 id="blue-silence-wordmark"><span class="brand-blue">Blue</span><span class="brand-hyphen">-</span><span class="brand-silence">Silence</span></h2></div>
     </div>
     <a id="scroll-cue" href="#intro" class="scroll-cue" aria-label="아래로 스크롤">↓</a>
   </div>
