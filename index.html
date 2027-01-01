@@ -115,6 +115,22 @@ nav.global-nav.is-dark .nav-links a[aria-current="location"] {
   box-shadow:none;
   color:#fff;
 }
+/* A restrained brand-blue indicator marks the active section. */
+nav.global-nav .nav-links a {
+  position:relative;
+}
+nav.global-nav .nav-links a[aria-current="location"]::after {
+  content:"";
+  position:absolute;
+  left:50%;
+  bottom:4px;
+  transform:translateX(-50%);
+  width:22px;
+  height:3px;
+  border-radius:3px;
+  background:#79b7ff;
+  pointer-events:none;
+}
 nav.global-nav .nav-links a:focus-visible {
   outline:1px solid #a6cfff;
   outline-offset:-3px;
