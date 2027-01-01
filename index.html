@@ -1653,6 +1653,41 @@ html,body { background:#000; }
     padding:66px 0 36px;
   }
 }
+/* Aligned growth captions and a brief left-to-right visual handoff. */
+#states .mascot-scroll {max-width:1280px;}
+#states .mascot-growth-strip {max-width:1120px;}
+#states .growth-captions {width:100%;grid-template-columns:repeat(4,minmax(0,1fr));margin:12px auto 0;}
+#states .growth-caption {padding:0 clamp(4px,1.5vw,18px);}
+#states .growth-trace {fill:none;stroke:#347dff;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:12 100;opacity:0;pointer-events:none;}
+@media(prefers-reduced-motion:no-preference) {
+  #states .mascot-growth-strip.in .growth-step {animation:growth-step-in .62s cubic-bezier(.2,.75,.25,1) both;}
+  #states .mascot-growth-strip.in .growth-caption {animation:growth-caption-in .45s ease both;}
+  #states .mascot-growth-strip.in .growth-step-1,#states .mascot-growth-strip.in .growth-caption:nth-child(1) {animation-delay:.08s;}
+  #states .mascot-growth-strip.in .growth-step-2,#states .mascot-growth-strip.in .growth-caption:nth-child(2) {animation-delay:.65s;}
+  #states .mascot-growth-strip.in .growth-step-3,#states .mascot-growth-strip.in .growth-caption:nth-child(3) {animation-delay:1.22s;}
+  #states .mascot-growth-strip.in .growth-step-4,#states .mascot-growth-strip.in .growth-caption:nth-child(4) {animation-delay:1.79s;}
+  #states .mascot-growth-strip.in .growth-trace {animation:growth-trace-travel .62s linear both;}
+  #states .mascot-growth-strip.in .growth-trace-1 {animation-delay:.34s;}
+  #states .mascot-growth-strip.in .growth-trace-2 {animation-delay:.91s;}
+  #states .mascot-growth-strip.in .growth-trace-3 {animation-delay:1.48s;}
+}
+@keyframes growth-step-in {
+  0% {opacity:0;transform:translateY(8px);}
+  100% {opacity:1;transform:translateY(0);}
+}
+@keyframes growth-caption-in {
+  0% {opacity:0;}
+  100% {opacity:1;}
+}
+@keyframes growth-trace-travel {
+  0% {opacity:0;stroke-dashoffset:12;}
+  20% {opacity:.9;}
+  75% {opacity:.9;}
+  100% {opacity:0;stroke-dashoffset:-100;}
+}
+@media(max-width:480px) {
+  #states .growth-caption {padding:0 3px;}
+}
 </style>
 </head>
 <body>
@@ -1735,10 +1770,15 @@ html,body { background:#000; }
 <clipPath id="growth-clip-2" clipPathUnits="userSpaceOnUse"><rect x="784" y="254" width="18" height="9"/><rect x="757" y="263" width="72" height="9"/><rect x="748" y="272" width="90" height="45"/><rect x="757" y="317" width="72" height="9"/><rect x="775" y="326" width="36" height="9"/><rect x="766" y="335" width="9" height="9"/><rect x="811" y="335" width="9" height="9"/></clipPath>
 <clipPath id="growth-clip-3" clipPathUnits="userSpaceOnUse"><rect x="1090" y="191" width="18" height="9"/><rect x="1054" y="200" width="90" height="9"/><rect x="1045" y="209" width="108" height="9"/><rect x="1036" y="218" width="126" height="9"/><rect x="1027" y="227" width="144" height="18"/><rect x="1018" y="245" width="162" height="36"/><rect x="1027" y="281" width="144" height="18"/><rect x="1036" y="299" width="126" height="9"/><rect x="1045" y="308" width="108" height="9"/><rect x="1054" y="317" width="90" height="9"/><rect x="1063" y="326" width="18" height="9"/><rect x="1117" y="326" width="18" height="9"/></clipPath>
     </defs>
-    <g transform="translate(-86.5 -175)"><use href="#growth-source-art" clip-path="url(#growth-clip-0)"/></g>
-<g transform="translate(-202 -184)"><use href="#growth-source-art" clip-path="url(#growth-clip-1)"/></g>
-<g transform="translate(-318 -184)"><use href="#growth-source-art" clip-path="url(#growth-clip-2)"/></g>
-<g transform="translate(-434 -175)"><use href="#growth-source-art" clip-path="url(#growth-clip-3)"/></g>
+    <g aria-hidden="true" class="growth-traces">
+      <path class="growth-trace growth-trace-1" pathLength="100" d="M132 137 L235 133"/>
+      <path class="growth-trace growth-trace-2" pathLength="100" d="M335 133 L416 115"/>
+      <path class="growth-trace growth-trace-3" pathLength="100" d="M532 115 L575 94"/>
+    </g>
+    <g class="growth-step growth-step-1"><g transform="translate(-86.5 -175)"><use href="#growth-source-art" clip-path="url(#growth-clip-0)"/></g></g>
+<g class="growth-step growth-step-2"><g transform="translate(-202 -184)"><use href="#growth-source-art" clip-path="url(#growth-clip-1)"/></g></g>
+<g class="growth-step growth-step-3"><g transform="translate(-318 -184)"><use href="#growth-source-art" clip-path="url(#growth-clip-2)"/></g></g>
+<g class="growth-step growth-step-4"><g transform="translate(-434 -175)"><use href="#growth-source-art" clip-path="url(#growth-clip-3)"/></g></g>
   </svg>
   <div class="growth-captions" aria-label="마스코트의 성장 과정">
     <div class="growth-caption"><span class="growth-number">01</span><strong>SEED</strong><span class="growth-size">5 × 3 cells</span><span class="growth-detail">First light</span></div>
