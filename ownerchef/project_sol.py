@@ -54,7 +54,7 @@ def _scan(text):
         raise ValueError('CODEX_POTENTIAL_SECRET')
 
 
-def worker_packet(path, source, goal, scope=None):
+def worker_packet(path, source, goal, scope=None, *, dependency_context=False, files=None):
     if scope is None and len(source) > MAX_SOURCE:
         scope = project_scope.select(path, source, goal, required=True)
     excerpt = project_scope.window(source, scope) if scope else source
@@ -63,10 +63,21 @@ def worker_packet(path, source, goal, scope=None):
     packet = {'path': path, 'source': text, 'goal': goal}
     if scope:
         packet['scope'] = scope
-    return canonical(packet)
+    from .project_dependencies import build, context_version, pack_lean
+    version=context_version(dependency_context)
+    if version is not None:
+        packet['dependency_context'] = build(path, source, scope, goal, files or {})
+        # Preserve the original privacy and size gate even in packed mode.
+        _check_packet(canonical(packet))
+        if version=='v2':
+            packet['dependency_context']=pack_lean(packet['dependency_context'])
+    raw = canonical(packet)
+    if version is not None:
+        _check_packet(raw)
+    return raw
 
 
-def prepare(project, files, paths, goal, independent, scopes=None):
+def prepare(project, files, paths, goal, independent, scopes=None, *, dependency_context=False):
     if (not 1 <= len(paths) <= 2 or len(set(paths)) != len(paths)
         or any(path not in files for path in paths)):
         raise ValueError('Codex Sol requires one or two distinct tracked files')
@@ -85,7 +96,7 @@ def prepare(project, files, paths, goal, independent, scopes=None):
                     seen.add(node)
                     waiting.extend(links[node])
     _scan(goal)
-    packets = {path: worker_packet(path, files[path], goal, (scopes or {}).get(path)) for path in sorted(paths)}
+    packets = {path: worker_packet(path, files[path], goal, (scopes or {}).get(path), dependency_context=dependency_context, files=files) for path in sorted(paths)}
     for packet in packets.values():
         _check_packet(packet)
     return packets, independent is True and len(paths) == 2
@@ -299,6 +310,25 @@ def execute(plan, project, files, packets, parallel, executable, send, ensure_cu
         return [], proof, failure
 
     proof['accepted_overlap_ns'] = _overlap([c['attempts'][-1]['receipt'] for c in cards])
+    if plan.get('verification_first') == 'v1':
+        from .project_preflight import analyze
+        proof['preflight'] = []
+        for change in changes:
+            path = change['path']
+            candidate, _ = project_scope.expected(path, files[path], change, change['scope'])
+            preflight = analyze(files[path], candidate)
+            proof['preflight'].append({'path':path, **preflight})
+            if preflight['new_unbound']:
+                if 'risk_review' in plan: proof['blocked_candidate']=changes
+                return [], proof, 'CODEX_UNRESOLVED_GLOBAL'
+            if preflight['uncertain'] or preflight['new_risk_signals']:
+                if 'risk_review' in plan: proof['blocked_candidate']=changes
+                return [], proof, 'CODEX_PREFLIGHT_REVIEW_REQUIRED'
+        try:
+            ensure_current()
+        except (ValueError, OSError):
+            return [], proof, 'CODEX_PROJECT_EVIDENCE_CHANGED'
+        return changes, proof, None
     packet, tag = _review_packet(plan, changes)
     try:
         _check_packet(packet)
@@ -359,6 +389,17 @@ def verify(plan):
                if (receipt := attempt['receipt']) and receipt['thread_id']]
     review = proof['review']
     packet, tag = _review_packet(plan, plan['changes'])
+    verification_first = plan.get('verification_first') == 'v1'
+    if verification_first:
+        checks=proof.get('preflight')
+        if (review is not None or len(cards)!=1 or proof['schedule']!='sequential' or 'review_contracts' in plan
+                or plan.get('dependency_context_version') not in ('v1','v2') or not isinstance(checks,list) or len(checks)!=1
+                or checks[0].get('path')!=cards[0]['path'] or checks[0].get('source_sha256')!=plan['changes'][0]['source_sha256']
+                or checks[0].get('candidate_sha256')!=plan['changes'][0]['output_sha256']
+                or checks[0].get('new_unbound')!=[] or checks[0].get('uncertain') is not False or checks[0].get('new_risk_signals')!=[]):
+            raise ValueError('CODEX_PREFLIGHT_BINDING')
+    elif 'verification_first' in plan or 'preflight' in proof:
+        raise ValueError('CODEX_PREFLIGHT_BINDING')
     backends = (BACKEND, LEGACY_PARALLEL) if proof['schedule'] == 'parallel' else (SEQUENTIAL,)
     if (proof['model'] != sol.MODEL or proof['schedule'] not in {'parallel', 'sequential'}
         or 'scheduler_backend' in proof and proof['scheduler_backend'] not in backends
@@ -371,11 +412,12 @@ def verify(plan):
                or any(a['reason'] is None or a['receipt'] is not None
                       and not _receipt_ok(a['receipt'], c['input_sha256'], complete=False)
                       for a in c['attempts'][:-1]) for c in cards)
-        or review['candidate_sha256'] != tag or review['verdict'] != 'PASS' or 'reason_code' in review or 'affected_path' in review
-        or not _receipt_ok(review['receipt'], digest(packet), complete=True)
+        or not verification_first and (review['candidate_sha256'] != tag or review['verdict'] != 'PASS' or 'reason_code' in review or 'affected_path' in review
+        or not _receipt_ok(review['receipt'], digest(packet), complete=True))
         or (proof['schedule'] == 'sequential' and proof['overlap_ns'] != 0)
         or proof['overlap_ns'] != _overlap([c['attempts'][0]['receipt'] for c in cards])
         or proof['accepted_overlap_ns'] != _overlap([c['attempts'][-1]['receipt'] for c in cards])
-        or review['receipt']['started_ns'] < max(c['attempts'][-1]['receipt']['ended_ns'] for c in cards)
-        or len(set(threads + [review['receipt']['thread_id']])) != len(threads) + 1):
+        or not verification_first and (review['receipt']['started_ns'] < max(c['attempts'][-1]['receipt']['ended_ns'] for c in cards)
+        or len(set(threads + [review['receipt']['thread_id']])) != len(threads) + 1)
+        or verification_first and len(set(threads)) != len(threads)):
         raise ValueError('CODEX_RECEIPT_MISMATCH')

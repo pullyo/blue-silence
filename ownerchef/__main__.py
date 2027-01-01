@@ -71,7 +71,19 @@ def main(*, default_state=".owner-chef-state"):
     document_execution.configure(sub.add_parser("document-job", help="plan, approve, resume and verify real HWPX cards"))
     real_document.configure(sub.add_parser("document", help="preview or edit a real HWPX copy"))
     kimchi_runtime.configure(sub.add_parser("memory", help="review verified advisory memories"))
+    from . import benchmark, project_guide, project_pilot
+    project_pilot.configure(sub)
+    project_guide.configure(sub)
+    benchmark.configure(sub)
     args = parser.parse_args()
+    extensions={"bench":benchmark,"guide":project_guide,"pilot":project_pilot,"audit":project_pilot}
+    if args.command in extensions:
+        try:
+            print(json.dumps(extensions[args.command].cli(args), ensure_ascii=False))
+            return 0
+        except (ValueError, OSError, RecursionError, sqlite3.Error, RuntimeError) as exc:
+            print(json.dumps({"error":str(exc)}), file=sys.stderr)
+            return 2
     if args.command == "models":
         try:
             result = model_connections.cli(args)

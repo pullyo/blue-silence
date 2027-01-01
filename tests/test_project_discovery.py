@@ -135,9 +135,12 @@ class DiscoveryTests(unittest.TestCase):
 
     def test_support_files_for_test_execution_and_unicode_ranges(self):
         (self.repo / "launch").write_text("#!/usr/bin/env python3\nprint('ok')\n")
+        (self.repo / "launch").chmod(0o700)
+        (self.repo / "reference").write_text("#!/usr/bin/env python3\nprint('not executable')\n")
+        (self.repo / "reference").chmod(0o600)
         self.src.write_text("RANGE = '豈-﫿'\ndef scale(x): return x\n")
-        subprocess.run(["git", "-C", self.repo, "add", "launch"], check=True)
-        self.case("import os; self.assertTrue(os.access('launch', os.X_OK)); self.assertEqual(scale(1), 1)")
+        subprocess.run(["git", "-C", self.repo, "add", "launch", "reference"], check=True)
+        self.case("import os; self.assertTrue(os.access('launch', os.X_OK)); self.assertFalse(os.access('reference', os.X_OK)); self.assertEqual(scale(1), 1)")
         self.assertEqual(self.discover()["status"], "TESTS_PASSED")
 
     def test_top_level_local_python_launcher_is_opt_in(self):
