@@ -1549,10 +1549,37 @@ html,body { background:#000; }
 #layer-wordmark {mix-blend-mode:screen;isolation:auto;background:transparent;}
 #layer-wordmark .brand-image-lockup,#layer-wordmark #blue-silence-wordmark {background:transparent;isolation:auto;}
 #layer-wordmark .brand-artwork {mix-blend-mode:normal;background:transparent;}
+/* Compact Blue Silence mark: ring and center dot, no wordmark. */
+.corner-brand {
+  position:fixed;
+  top:max(16px,env(safe-area-inset-top));
+  left:max(20px,env(safe-area-inset-left));
+  width:44px;
+  height:44px;
+  display:grid;
+  place-items:center;
+  color:#2874ff;
+  text-decoration:none;
+  background:transparent;
+  z-index:101;
+}
+.corner-brand svg {display:block;flex:none;}
+.corner-brand:focus-visible {outline:1px solid currentColor;outline-offset:-2px;border-radius:8px;}
+@media(max-width:480px) {
+  .corner-brand {top:max(10px,env(safe-area-inset-top));left:max(4px,env(safe-area-inset-left));}
+  .corner-brand svg {width:24px;height:24px;}
+}
+
 </style>
 </head>
 <body>
 
+<a class="corner-brand" href="#top" aria-label="Blue Silence 홈">
+  <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" focusable="false">
+    <circle cx="16" cy="16" r="13.2" fill="none" stroke="currentColor" stroke-width="3.15"/>
+    <circle cx="16" cy="16" r="2.1" fill="currentColor"/>
+  </svg>
+</a>
 <nav class="global-nav is-dark" aria-label="주요 메뉴">
   <div class="nav-links">
     <a href="#top" aria-current="location">소개</a>
