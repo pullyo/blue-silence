@@ -1574,6 +1574,30 @@ html,body { background:#000; }
   nav.global-nav,nav.global-nav.is-dark {left:calc(50% + 3px);}
 }
 
+/* Mascot first, followed by the reason for the status animation. */
+#states .section-eyebrow {margin:0 auto 14px;}
+#states .stage {margin:0 auto;max-width:900px;padding:0 16px 20px;background:transparent;}
+#states .mascot-visual {
+  display:grid;place-items:center;
+  min-height:clamp(220px,26vw,320px);
+  margin:0 auto 20px;
+  background:radial-gradient(ellipse 47% 62% at 50% 50%,#171c25 0%,#0a0b0e 55%,transparent 100%);
+}
+#states .mascot-visual .stage-sprite {width:clamp(170px,23vw,250px);height:auto;margin:0 auto;}
+#states .stage .section-title {font-size:clamp(36px,5.8vw,72px);margin:8px auto 18px;line-height:1.12;}
+#states .stage .section-sub {max-width:43ch;margin:0 auto;line-height:1.6;}
+#states .mascot-demo-label {font-size:13px;color:#a1a1a6;margin:30px auto 10px;letter-spacing:-.015em;}
+#states .segmented {margin-top:0;}
+#states .mascot-state-detail {margin:24px auto 0;}
+#states .mascot-state-detail .stage-title {font-size:clamp(24px,3vw,34px);}
+@media(max-width:480px) {
+  #states .stage {padding:0 0 12px;}
+  #states .mascot-visual {min-height:220px;margin-bottom:14px;}
+  #states .stage .section-title {font-size:36px;}
+  #states .stage .section-sub {font-size:16px;}
+  #states .mascot-demo-label {margin-top:26px;}
+  #states .mascot-state-detail {margin-top:20px;}
+}
 </style>
 </head>
 <body>
@@ -1639,18 +1663,18 @@ html,body { background:#000; }
 
 <section id="states" class="band-dark">
   <div class="wrap reveal">
-    <p class="section-eyebrow">상태 표현</p>
-    <h2 class="section-title">세 가지 표정.<br><span class="editorial-emphasis">분명한 기준.</span></h2>
-    <p class="section-sub">수정한 쪽의 보고만으로 완료 처리하지 않습니다. 아래는 독립 검수와 테스트 증거에 따른 상태 전환을 보여주는 시뮬레이션입니다.</p>
-
-    <div class="segmented" role="tablist" aria-label="마스코트 상태 선택">
+    <p class="section-eyebrow">마스코트</p>
+    <div id="stage" class="stage state-ready">
+      <div class="mascot-visual"><img id="stage-sprite" class="stage-sprite pixel" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAR4AAADqCAYAAAB0vSptAAAEWklEQVR4nO3dv4pWRxyA4aMI6bXWRlJuUFAL8QYsRLCwC7kBiQFbrdZWUPAGxF5YtsgdbKEWi1uGbcR2LyCVuYIEzhDfbzw+Tz/M8P15mebHLAsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8O2d2/UBmMPVe6++FvucHj72m2M5v+sDAD8e4QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyBnYG1QNVV66drvYZnPOjo+SfQy9jnHjAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+Qu7DrA8xgZOCzGt7c//1Gss+Ij1/+3vUR/tVBttP6347BUjceYAeEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gt7kh0Wrgc+bhTZbl/oO9ZJ+xYVSDpW48QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFyUw+eGfjs3LnY7PPy07yvj1YO3p2sXnN2fLR6zcyDpW48QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFyU78kOjLwOfKC5McvBhfvXPxp10f4YYz8RkdeLD09HFgUceMBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLCA+SEB8gJD5DLhkRHXgWl44XP7Rn5z1Wvj7rxADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfITf2S6Nb88cv61zoNb47xWc/NjQfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QM6QaOjy9YfJPk/evE32mZnPem5uPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcoZEJ2cIseOz7rjxADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfIndv1Af7LrWcfvq5dc//B3rc4ynflxW+/rl5TDUjOfLaZHbw7Wb3m/f7Naf/fbjxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLTDpEty7Jcvfdq9ZDopWu3V+/z896V1Wu25s/nj5J97j59newzs79OPq9ec3Z8tHrN6eHjaf/fbjxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLTDpGNMlhKycDnGDceICc8QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AC5C7s+wP9tbJhu/WBpxTDqmJHhzREGPse48QA54QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyG1uSHTE1gZLGRveHGHgc4wbD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxATniAnAG30K1nH5LB0vf7Nzf1vfrctseNB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxA7h876InmjYdN8QAAAABJRU5ErkJggg==" alt="블루씰 상태별 마스코트"></div>
+      <h2 class="section-title">작업의 상태를 <span class="editorial-emphasis">한눈에.</span></h2>
+      <p class="section-sub">블루씰의 마스코트는 대기부터 작업, 검수까지 진행 상황을 보여줍니다. 독립 검수와 테스트를 통과해야 완료로 표시됩니다.</p>
+      <p class="mascot-demo-label">상태 변화 미리보기 · 시뮬레이션</p>
+      <div class="segmented" role="tablist" aria-label="마스코트 상태 선택">
       <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-state="ready">대기</button>
       <button type="button" class="seg-btn" role="tab" aria-selected="false" data-state="working">작업 중</button>
       <button type="button" class="seg-btn" role="tab" aria-selected="false" data-state="verified">검수 통과</button>
     </div>
-
-    <div id="stage" class="stage state-ready">
-      <img id="stage-sprite" class="stage-sprite pixel" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAR4AAADqCAYAAAB0vSptAAAEWklEQVR4nO3dv4pWRxyA4aMI6bXWRlJuUFAL8QYsRLCwC7kBiQFbrdZWUPAGxF5YtsgdbKEWi1uGbcR2LyCVuYIEzhDfbzw+Tz/M8P15mebHLAsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8O2d2/UBmMPVe6++FvucHj72m2M5v+sDAD8e4QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyBnYG1QNVV66drvYZnPOjo+SfQy9jnHjAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+Qu7DrA8xgZOCzGt7c//1Gss+Ij1/+3vUR/tVBttP6347BUjceYAeEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gt7kh0Wrgc+bhTZbl/oO9ZJ+xYVSDpW48QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFyUw+eGfjs3LnY7PPy07yvj1YO3p2sXnN2fLR6zcyDpW48QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFyU78kOjLwOfKC5McvBhfvXPxp10f4YYz8RkdeLD09HFgUceMBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLCA+SEB8gJD5DLhkRHXgWl44XP7Rn5z1Wvj7rxADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfITf2S6Nb88cv61zoNb47xWc/NjQfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QM6QaOjy9YfJPk/evE32mZnPem5uPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcoZEJ2cIseOz7rjxADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfIndv1Af7LrWcfvq5dc//B3rc4ynflxW+/rl5TDUjOfLaZHbw7Wb3m/f7Naf/fbjxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLTDpEty7Jcvfdq9ZDopWu3V+/z896V1Wu25s/nj5J97j59newzs79OPq9ec3Z8tHrN6eHjaf/fbjxATniAnPAAOeEBcsID5IQHyAkPkBMeICc8QE54gJzwADnhAXLTDpGNMlhKycDnGDceICc8QE54gJzwADnhAXLCA+SEB8gJD5ATHiAnPEBOeICc8AC5C7s+wP9tbJhu/WBpxTDqmJHhzREGPse48QA54QFywgPkhAfICQ+QEx4gJzxATniAnPAAOeEBcsID5IQHyG1uSHTE1gZLGRveHGHgc4wbD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxATniAnAG30K1nH5LB0vf7Nzf1vfrctseNB8gJD5ATHiAnPEBOeICc8AA54QFywgPkhAfICQ+QEx4gJzxA7h876InmjYdN8QAAAABJRU5ErkJggg==" alt="블루씰 상태별 마스코트">
+      <div class="mascot-state-detail">
       <div class="stage-label"><span class="stage-dot"></span><span id="stage-label-text">READY</span></div>
       <h3 id="stage-title" class="stage-title">조용히 대기 중</h3>
       <p id="stage-desc" class="stage-desc">아직 어떤 파일도 건드리지 않았습니다. 사용자의 지시와 승인을 기다립니다.</p>
@@ -1659,6 +1683,7 @@ html,body { background:#000; }
       </div>
       <div id="sim-log" class="sim-log">[READY] 원본 스냅샷 보존 · 승인 대기</div>
       <button type="button" id="sim-run-btn" class="btn-dark-pill">흐름 재생</button>
+      </div>
     </div>
   </div>
 </section>
