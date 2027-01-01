@@ -163,7 +163,7 @@ nav.global-nav {
 /* Sticky Single-Screen Scroll Transition (User → AI → AI가 “다 고쳤대요.”) */
 header.hero-sticky-track {
   position: relative;
-  height: 700vh;
+  height: 900vh;
   background: #000000;
 }
 
@@ -1208,6 +1208,31 @@ section#intro-product { padding:96px 0 88px; }
   .intro-statement .statement-mobile-break { display:inline; }
   section#intro-product { padding:64px 0; }
 }
+
+/* Finish the story on the same fixed stage. No second background seam. */
+.statement-anchor {
+  position:absolute;
+  top:calc(100% - 120vh);
+  left:0;
+  width:1px;
+  height:1px;
+  scroll-margin-top:44px;
+  pointer-events:none;
+}
+#layer-statement {
+  color:#f5f5f7;
+  text-align:center;
+  background:transparent;
+  padding:40px 24px;
+}
+#layer-statement .statement-beat {
+  opacity:0;
+  transform:translateY(14px) scale(.98);
+  will-change:opacity,transform,filter;
+}
+@media (prefers-reduced-motion:reduce) {
+  #layer-statement .statement-beat { transform:none; filter:none; }
+}
 </style>
 </head>
 <body>
@@ -1230,6 +1255,7 @@ section#intro-product { padding:96px 0 88px; }
 </nav>
 
 <header id="top" class="hero-sticky-track">
+  <span id="intro" class="statement-anchor" aria-hidden="true"></span>
   <div class="hero-sticky-stage">
     <div id="layer-msg" class="sticky-layer">
       <div class="chat-thread">
@@ -1255,19 +1281,18 @@ section#intro-product { padding:96px 0 88px; }
     <div id="layer-question" class="sticky-layer">
       <h2 class="question-beat">“만약 고쳤는데<br>제대로 고쳐지지 않았더라면?”</h2>
     </div>
+    <div id="layer-statement" class="sticky-layer intro-statement">
+      <div class="statement-inner">
+        <h2 id="intro-statement-title" class="statement-beat">그래서 만들었습니다.</h2>
+        <div class="statement-copy">
+          <p id="statement-line-one" class="statement-beat">말로 끝내지 않고 원본을 보존하고,</p>
+          <p id="statement-line-two" class="statement-beat">실행 증거로 확인하는 AI 작업 하네스<br class="statement-mobile-break"> <strong>blue-silence.</strong></p>
+        </div>
+      </div>
+    </div>
     <a id="scroll-cue" href="#intro" class="scroll-cue" aria-label="아래로 스크롤">↓</a>
   </div>
 </header>
-
-<section id="intro" class="intro-band intro-statement" aria-labelledby="intro-statement-title">
-  <div class="statement-inner reveal">
-    <h2 id="intro-statement-title">그래서 만들었습니다.</h2>
-    <div class="statement-copy">
-      <p>말로 끝내지 않고 원본을 보존하고,</p>
-      <p>실행 증거로 확인하는 AI 작업 하네스<br class="statement-mobile-break"> <strong>blue-silence.</strong></p>
-    </div>
-  </div>
-</section>
 
 <section id="intro-product" class="intro-band">
   <div class="wrap-wide reveal">
@@ -1643,6 +1668,9 @@ const chatAi2 = document.getElementById("chat-ai-2");
 const layerClaim = document.getElementById("layer-claim");
 const heroDarkBg = document.getElementById("hero-dark-bg");
 const layerQuestion = document.getElementById("layer-question");
+const statementTitle = document.getElementById("intro-statement-title");
+const statementLine1 = document.getElementById("statement-line-one");
+const statementLine2 = document.getElementById("statement-line-two");
 const scrollCue = document.getElementById("scroll-cue");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -1651,24 +1679,33 @@ function clamp(v, min, max) {
 }
 
 function updateStickyHero() {
-  if (!track || !layerMsg || !chatAi || !chatAi2 || !layerClaim || !heroDarkBg || !layerQuestion) return;
+  if (!track || !layerMsg || !chatAi || !chatAi2 || !layerClaim || !heroDarkBg || !layerQuestion || !statementTitle || !statementLine1 || !statementLine2) return;
   const maxScroll = Math.max(1, track.offsetHeight - window.innerHeight + 44);
   const scrolled = clamp(-track.getBoundingClientRect().top, 0, maxScroll);
-  const p = scrolled / maxScroll; // 0 -> 1
+  // Preserve the original 700vh story beats, then continue on the same pinned stage.
+  const originalTrack = Math.max(1, maxScroll - 2 * window.innerHeight);
+  const p = clamp(scrolled / originalTrack, 0, 1);
+  const t = clamp((scrolled - originalTrack) / Math.max(1, maxScroll - originalTrack), 0, 1);
 
   if (reducedMotion) {
     const showAi1 = p > 0.04;
     const showAi2 = p > 0.26;
     const showClaim = p > 0.46 && p <= 0.62;
-    const showQuestion = p > 0.62;
+    const showQuestion = p > 0.62 && t < 0.22;
+    const showDark = p > 0.62;
     chatAi.style.opacity = showAi1 ? "1" : "0";
     chatAi2.style.opacity = showAi2 ? "1" : "0";
     chatAi.style.transform = "none";
     chatAi2.style.transform = "none";
-    layerMsg.style.opacity = (!showClaim && !showQuestion) ? "1" : "0";
+    layerMsg.style.opacity = (!showClaim && !showDark) ? "1" : "0";
     layerClaim.style.opacity = showClaim ? "1" : "0";
-    heroDarkBg.style.opacity = showQuestion ? "1" : "0";
+    heroDarkBg.style.opacity = showDark ? "1" : "0";
     layerQuestion.style.opacity = showQuestion ? "1" : "0";
+    [statementTitle, statementLine1, statementLine2].forEach((el,i) => {
+      el.style.opacity = t >= [0.32,0.49,0.66][i] ? "1" : "0";
+      el.style.transform = "none";
+      el.style.filter = "none";
+    });
     layerMsg.style.transform = "none";
     layerClaim.style.transform = "none";
     layerQuestion.style.transform = "none";
@@ -1718,9 +1755,18 @@ function updateStickyHero() {
 
   // Beat 5 (0.65 -> 0.72 in, 0.72 -> 1.00 long hold): “만약 고쳤는데 제대로 고쳐지지 않았더라면?”
   const qIn = ease(clamp((p - 0.65) / 0.07, 0, 1));
-  layerQuestion.style.opacity = qIn.toFixed(4);
-  layerQuestion.style.transform = `scale(${(0.90 + 0.10 * qIn).toFixed(4)})`;
-  layerQuestion.style.filter = `blur(${(14 * (1 - qIn)).toFixed(2)}px)`;
+  const qOut = ease(clamp(t / 0.24, 0, 1));
+  layerQuestion.style.opacity = (qIn * (1 - qOut)).toFixed(4);
+  layerQuestion.style.transform = `scale(${(0.90 + 0.10 * qIn + .035 * qOut).toFixed(4)})`;
+  layerQuestion.style.filter = `blur(${(14 * (1 - qIn) + 8*qOut).toFixed(2)}px)`;
+
+  // After the question is fully gone, reveal the headline and each line in place.
+  [[statementTitle,.30,.18],[statementLine1,.49,.16],[statementLine2,.67,.16]].forEach(([el,start,duration]) => {
+    const v = ease(clamp((t-start)/duration,0,1));
+    el.style.opacity = v.toFixed(4);
+    el.style.transform = `translateY(${(14*(1-v)).toFixed(2)}px) scale(${(.98+.02*v).toFixed(4)})`;
+    el.style.filter = `blur(${(6*(1-v)).toFixed(2)}px)`;
+  });
 
   if (scrollCue) {
     scrollCue.style.opacity = String(clamp(1 - p / 0.06, 0, 1));
