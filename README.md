@@ -1,23 +1,20 @@
 <div align="center">
 
-<img src="docs/legacy-artwork.png" alt="blue-silence artwork" width="116" />
+<a href="https://pullyo.github.io/blue-silence/"><img src="docs/brand-mark.svg" alt="Blue Silence" width="88" height="88" /></a>
 
-# blue-silence
+# Blue Silence
 
 **A control harness that runs multiple agents safely on your machine and rejects work without execution evidence.**
 
 *Safety here means scoped execution, explicit approvals and evidence checks, not verified OS isolation.*
 
-English · [한국어](README.ko.md)
+[Project website](https://pullyo.github.io/blue-silence/?lang=en) · [Quick start](#quick-start) · [Architecture](#architecture) · [한국어](README.ko.md)
 
-[Project website](https://pullyo.github.io/blue-silence/)
-
-![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)
-![Stdlib core](https://img.shields.io/badge/Core-zero%20dependencies-2ea44f?style=flat-square)
-![SQLite](https://img.shields.io/badge/State-SQLite-003b57?style=flat-square&logo=sqlite)
-![Git worktree](https://img.shields.io/badge/Git-worktree-F05032?style=flat-square&logo=git&logoColor=white)
-![v0.1 prototype](https://img.shields.io/badge/Status-v0.1%20prototype-f59e0b?style=flat-square)
 [![CI](https://github.com/pullyo/blue-silence/actions/workflows/ci.yml/badge.svg)](https://github.com/pullyo/blue-silence/actions/workflows/ci.yml)
+[![PyPI v0.1.0](https://img.shields.io/badge/PyPI-v0.1.0-2874FF?style=flat-square)](https://pypi.org/project/blue-silence/0.1.0/)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-555555?style=flat-square)
+![Prototype](https://img.shields.io/badge/Status-prototype-555555?style=flat-square)
+[![Apache 2.0](https://img.shields.io/badge/License-Apache--2.0-555555?style=flat-square)](LICENSE)
 
 </div>
 
@@ -25,7 +22,13 @@ English · [한국어](README.ko.md)
 - **Selective recovery:** retry the failed work and affected dependents, not everything.
 - **Scoped execution:** explicit file scope and one-use approvals.
 
-**Try the offline mock-worker demo:** `uvx --from 'blue-silence==0.1.0' blusil-demo` · [PyPI 0.1.0](https://pypi.org/project/blue-silence/0.1.0/)
+**Try the free offline demo**
+
+```sh
+uvx --from 'blue-silence==0.1.0' blusil-demo
+```
+
+No model or API key is required for the mock-worker demo. [PyPI 0.1.0](https://pypi.org/project/blue-silence/0.1.0/)
 
 ## Real Codex run: catch a failure, repair, verify
 

@@ -1,23 +1,20 @@
 <div align="center">
 
-<img src="docs/legacy-artwork.png" alt="blue-silence 대표 이미지" width="116" />
+<a href="https://pullyo.github.io/blue-silence/"><img src="docs/brand-mark.svg" alt="Blue Silence" width="88" height="88" /></a>
 
-# blue-silence
+# Blue Silence · 블루씰
 
 **로컬에서 여러 에이전트를 안전하게 돌리고, 실행 증거 없으면 통과 안 시키는 제어 하네스**
 
 *여기서 안전은 실행 범위 제한, 명시적 승인, 증거 검증을 뜻하며 OS 격리가 검증되었다는 뜻은 아닙니다.*
 
-[English](README.md) · 한국어
+[프로젝트 소개](https://pullyo.github.io/blue-silence/?lang=ko) · [시작하기](#시작하기) · [구조](#구조) · [English](README.md)
 
-[프로젝트 소개 페이지](https://pullyo.github.io/blue-silence/)
-
-![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)
-![Stdlib core](https://img.shields.io/badge/Core-zero%20dependencies-2ea44f?style=flat-square)
-![SQLite](https://img.shields.io/badge/State-SQLite-003b57?style=flat-square&logo=sqlite)
-![Git worktree](https://img.shields.io/badge/Git-worktree-F05032?style=flat-square&logo=git&logoColor=white)
-![v0.1 prototype](https://img.shields.io/badge/Status-v0.1%20prototype-f59e0b?style=flat-square)
 [![CI](https://github.com/pullyo/blue-silence/actions/workflows/ci.yml/badge.svg)](https://github.com/pullyo/blue-silence/actions/workflows/ci.yml)
+[![PyPI v0.1.0](https://img.shields.io/badge/PyPI-v0.1.0-2874FF?style=flat-square)](https://pypi.org/project/blue-silence/0.1.0/)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-555555?style=flat-square)
+![Prototype](https://img.shields.io/badge/Status-prototype-555555?style=flat-square)
+[![Apache 2.0](https://img.shields.io/badge/License-Apache--2.0-555555?style=flat-square)](LICENSE)
 
 </div>
 
@@ -25,7 +22,13 @@
 - **선택적 복구:** 실패한 작업과 영향을 받는 후속 작업만 재실행합니다.
 - **실행 범위 통제:** 명시적인 파일 범위와 1회성 승인을 적용합니다.
 
-**오프라인 모의 작업자 데모 바로 체험:** `uvx --from 'blue-silence==0.1.0' blusil-demo` · [PyPI 0.1.0](https://pypi.org/project/blue-silence/0.1.0/)
+**무료 오프라인 데모 체험**
+
+```sh
+uvx --from 'blue-silence==0.1.0' blusil-demo
+```
+
+모의 작업자 데모에는 모델이나 API 키가 필요하지 않습니다. [PyPI 0.1.0](https://pypi.org/project/blue-silence/0.1.0/)
 
 ## 실제 Codex 실행: 실패 감지, 복구, 검증
 
