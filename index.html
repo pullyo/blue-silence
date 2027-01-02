@@ -1780,6 +1780,17 @@ main.site-v2 > footer {
 @media(prefers-reduced-motion:reduce) {
   html {scroll-snap-type:none;scroll-behavior:auto;}
 }
+/* Text-led scroll reveals, starting at Features and never altering the hero. */
+.scroll-text-reveal {
+  opacity:0;transform:translateY(16px);
+  transition:opacity .62s cubic-bezier(.2,.65,.25,1),transform .62s cubic-bezier(.2,.65,.25,1);
+  transition-delay:var(--text-reveal-delay,0ms);
+}
+.scroll-text-reveal.text-in {opacity:1;transform:translateY(0);}
+.scroll-text-reveal:focus-within {opacity:1;transform:none;transition-delay:0ms;}
+@media(prefers-reduced-motion:reduce) {
+  .scroll-text-reveal {opacity:1;transform:none;transition:none;}
+}
 </style>
 </head>
 <body>
@@ -2446,6 +2457,46 @@ if ("IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-mot
 } else {
   reveals.forEach(el => el.classList.add("in"));
 }
+
+// Reveal text only as it comes into view. The mascot and sticky story retain their own animation.
+(function initFeatureTextReveal(){
+  if (!("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const textTargets = document.querySelectorAll([
+    "#states .mascot-explain-panel .section-title",
+    "#states .mascot-explain-panel .section-sub",
+    "#states .growth-title", "#states .growth-description",
+    "#states .mascot-demo-label", "#states .mascot-state-detail [role=status]",
+    "main.site-v2 > section .eyebrow", "main.site-v2 > section h2", "main.site-v2 > section .lead",
+    "#principles .principle .num", "#principles .principle h3", "#principles .principle p",
+    "#principles .quick p",
+    "#demo .split > div > p", "#demo .evidence-step strong", "#demo .evidence-step span",
+    "#architecture .flow-card small", "#architecture .flow-card h3", "#architecture .flow-card p",
+    "#architecture .loop", "#architecture details summary", "#architecture details p",
+    "#development .status-card .tag", "#development .status-card h3", "#development .status-card li",
+    "#development .metric strong", "#development .metric span", "#development .metric-note",
+    "#usage #tab-title", "#usage #tab-desc",
+    "#start .eyebrow", "#start h2", "#start .lead", "#start details summary", "#start details p",
+    "#start .bottom > span"
+  ].join(","));
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add("text-in");
+      observer.unobserve(entry.target);
+    }
+  },{threshold:0.08,rootMargin:"0px 0px -5% 0px"});
+  for (const el of textTargets) {
+    const peers = [...el.parentElement.children];
+    const index = Math.min(3,Math.max(0,peers.indexOf(el)));
+    el.style.setProperty("--text-reveal-delay",(index*60)+"ms");
+    el.classList.add("scroll-text-reveal");
+    observer.observe(el);
+  }
+  document.addEventListener("focusin",event => {
+    const el=event.target.closest(".scroll-text-reveal");
+    if (el) {el.classList.add("text-in");observer.unobserve(el);}
+  });
+})();
 
 // Sticky same-screen transition: User -> AI reply 1 -> AI reply 2 -> AI가 “다 고쳤대요.” -> Dark Question
 const track = document.getElementById("top");
