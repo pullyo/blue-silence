@@ -1,0 +1,5 @@
+/build/
+/.preview-test.*
+/Sources/*.backup
+*.backup
+.DS_Store
