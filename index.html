@@ -179,7 +179,7 @@ nav.global-nav .nav-links a:focus-visible {
 /* Sticky Single-Screen Scroll Transition (User → AI → AI가 “다 고쳤대요.”) */
 header.hero-sticky-track {
   position: relative;
-  height: 1180vh;
+  height: 800vh;
   background: #000000;
 }
 
@@ -1227,7 +1227,7 @@ section#intro-product { padding:96px 0 88px; }
 /* Finish the story on the same fixed stage. No second background seam. */
 .statement-anchor {
   position:absolute;
-  top:calc(100% - 480vh);
+  top:463.5vh;
   left:0;
   width:1px;
   height:1px;
@@ -1760,6 +1760,26 @@ html[lang=en] #states .mascot-state-detail .stage-desc {word-break:normal;}
   html[lang=en] #layer-question .question-beat {font-size:clamp(30px,8vw,42px);}
   html[lang=en] #states .growth-title {font-size:clamp(30px,8vw,38px);}
 }
+/* Proximity snapping is deliberately gentle: native scrolling, no wheel interception. */
+html {scroll-snap-type:y proximity;}
+#top,
+#states .mascot-explain-panel,
+#states .mascot-growth-strip,
+#states .mascot-demo-panel,
+main.site-v2 > section,
+main.site-v2 > footer {
+  scroll-snap-align:start;
+  scroll-snap-stop:normal;
+}
+#states .mascot-explain-panel,#states .mascot-demo-panel {scroll-margin-top:78px;}
+.hero-snap-point {
+  position:absolute;left:0;width:1px;height:1px;
+  pointer-events:none;scroll-margin:0;
+  scroll-snap-align:start;scroll-snap-stop:normal;
+}
+@media(prefers-reduced-motion:reduce) {
+  html {scroll-snap-type:none;scroll-behavior:auto;}
+}
 </style>
 </head>
 <body>
@@ -1785,6 +1805,14 @@ html[lang=en] #states .mascot-state-detail .stage-desc {word-break:normal;}
 
 <header id="top" class="hero-sticky-track">
   <span id="intro" class="statement-anchor" aria-hidden="true"></span>
+  <span class="hero-snap-point" data-hero-snap="p:0.18" aria-hidden="true"></span>
+  <span class="hero-snap-point" data-hero-snap="p:0.39" aria-hidden="true"></span>
+  <span class="hero-snap-point" data-hero-snap="p:0.55" aria-hidden="true"></span>
+  <span class="hero-snap-point" data-hero-snap="p:0.72" aria-hidden="true"></span>
+  <span class="hero-snap-point" data-hero-snap="p:0.94" aria-hidden="true"></span>
+  <span class="hero-snap-point" data-hero-snap="t:0.35" aria-hidden="true"></span>
+  <span class="hero-snap-point" data-hero-snap="t:0.95" aria-hidden="true"></span>
+  <span class="hero-snap-point" data-hero-snap="w:0.68" aria-hidden="true"></span>
   <div class="hero-sticky-stage">
     <div id="layer-msg" class="sticky-layer">
       <div class="chat-thread">
@@ -2441,13 +2469,34 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
+
+// Calculate snap targets from the same scroll spans as the pinned animation.
+function updateHeroSnapPoints() {
+  if (!track) return;
+  const vh = window.innerHeight;
+  const maxScroll = Math.max(1, track.offsetHeight - vh);
+  const statementSpan = 2.1 * vh;
+  const wordmarkSpan = 1.0 * vh;
+  const originalTrack = Math.max(1,maxScroll-statementSpan-wordmarkSpan);
+  track.querySelectorAll("[data-hero-snap]").forEach(el => {
+    const [phase,amount] = el.dataset.heroSnap.split(":");
+    const v = Number(amount);
+    const pos = phase === "p" ? originalTrack*v
+      : phase === "t" ? originalTrack+statementSpan*v
+      : originalTrack+statementSpan+wordmarkSpan*v;
+    el.style.top = Math.round(pos)+"px";
+  });
+  const intro = document.getElementById("intro");
+  if (intro) intro.style.top = Math.round(originalTrack+statementSpan*.35+44)+"px";
+}
+
 function updateStickyHero() {
   if (!track || !layerMsg || !chatAi || !chatAi2 || !layerClaim || !heroDarkBg || !layerQuestion || !questionFirst || !questionSecond || !statementTitle || !statementLine1 || !statementLine2 || !statementLine3 || !wordmark) return;
   const maxScroll = Math.max(1, track.offsetHeight - window.innerHeight);
   const scrolled = clamp(-track.getBoundingClientRect().top, 0, maxScroll);
-  // Preserve the original 700vh story beats, then continue on the same pinned stage.
-  const statementSpan = 3.2 * window.innerHeight;
-  const wordmarkSpan = 1.6 * window.innerHeight;
+  // Shorten the travel distance while retaining the same visual beats.
+  const statementSpan = 2.1 * window.innerHeight;
+  const wordmarkSpan = 1.0 * window.innerHeight;
   const originalTrack = Math.max(1, maxScroll - statementSpan - wordmarkSpan);
   const p = clamp(scrolled / originalTrack, 0, 1);
   const t = clamp((scrolled - originalTrack) / statementSpan, 0, 1);
@@ -2595,7 +2644,8 @@ window.addEventListener("scroll", () => {
     ticking = true;
   }
 }, { passive: true });
-window.addEventListener("resize", () => { updateStickyHero(); updateGlassNav(); }, { passive: true });
+window.addEventListener("resize", () => { updateHeroSnapPoints(); updateStickyHero(); updateGlassNav(); }, { passive: true });
+updateHeroSnapPoints();
 updateStickyHero();
 updateGlassNav();
 setSiteLanguage(siteLanguage);
