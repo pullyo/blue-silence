@@ -47,5 +47,71 @@ import Foundation
         let untracked=ProjectReader.read(cli:cli,arguments:["read",root.path,".git/config","1","1","--snapshot",snapshot])
         guard untracked["error"] is String else {exit(10)}
         print("PASS map, bounded read, stale snapshot and untracked path rejection")
+        let secondWindow = DesktopEngine(storageOverride:base.appendingPathComponent("storage"))
+        secondWindow.chooseCLI(cli)
+        let oldIDs = Set(secondWindow.tasks.map(\.id))
+        engine.newRequest(root:root,text:"calc.py add",mode:.plan)
+        try await wait("plan-3",until:{!engine.busy})
+        let planItem = engine.tasks.last!
+        print("plan",planItem.status,"selected",planItem.files.count)
+        engine.propose(planItem)
+        print("plan propose starts",engine.busy)
+        let afterA = DesktopEngine(storageOverride:base.appendingPathComponent("storage"))
+        print("before",oldIDs.count,"after A",afterA.tasks.count)
+        secondWindow.newRequest(root:root,text:"label.py label",mode:.plan)
+        try await wait("plan-4",until:{!secondWindow.busy})
+        let finalEngine = DesktopEngine(storageOverride:base.appendingPathComponent("storage"))
+        print("after B",finalEngine.tasks.count,"expected",oldIDs.count+2,"A new entry present",finalEngine.tasks.contains(where:{$0.id==planItem.id}),"A directory present",FileManager.default.fileExists(atPath:planItem.directory.path))
+        guard finalEngine.tasks.count == oldIDs.count+2,finalEngine.tasks.contains(where:{$0.id==planItem.id}) else {exit(11)}
+        guard !engine.busy else {exit(12)}
+        engine.enableExecution(planItem.id)
+        guard let converted=engine.tasks.first(where:{$0.id==planItem.id}), converted.mode==JobMode.codex.rawValue,converted.files==["calc.py"],converted.snapshot==planItem.snapshot,engine.transfer==nil else {exit(13)}
+        engine.newRequest(root:root,text:"label.py label",mode:.plan,parent:converted)
+        let follow=engine.tasks.last!
+        engine.newRequest(root:root,text:"calc.py add",mode:.plan)
+        guard engine.tasks.last?.status=="QUEUED" else {exit(14)}
+        try await wait("drain",until:{!engine.busy && !engine.tasks.contains(where:{$0.status=="QUEUED"})})
+        guard follow.session == converted.session,follow.request.contains("calc.py add"),follow.request.contains("label.py label"),engine.tasks.last?.session != follow.session else {exit(15)}
+        let before=engine.tasks.count
+        engine.newRequest(root:base,text:"wrong folder",mode:.plan,parent:converted)
+        guard engine.tasks.count==before else {exit(16)}
+        let damaged=base.appendingPathComponent("bad")
+        try FileManager.default.createDirectory(at:damaged,withIntermediateDirectories:true)
+        let damagedFile=damaged.appendingPathComponent("tasks.json")
+        try Data("invalid".utf8).write(to:damagedFile)
+        let broken=DesktopEngine(storageOverride:damaged)
+        broken.newRequest(root:root,text:"calc.py add",mode:.plan)
+        guard !broken.busy,try Data(contentsOf:damagedFile)==Data("invalid".utf8) else {exit(17)}
+        print("PASS multi-window history, plan conversion, session, queue, project boundary and damaged storage")
+        var spec=StudioSpec()
+        spec.files=["calc.py","label.py"]
+        engine.studio(converted,action:"run",spec:spec)
+        try await wait("plan gate",until:{engine.prompt != nil || !engine.busy})
+        guard engine.prompt?.stage=="plan" else {print(engine.tasks.first(where:{$0.id==converted.id})?.note ?? "-");exit(18)}
+        engine.answerStudio(false)
+        try await wait("pause",until:{!engine.busy})
+        guard let paused=engine.tasks.first(where:{$0.id==converted.id}),paused.status=="PAUSED" else {exit(19)}
+        engine.studio(paused,action:"resume")
+        try await wait("resume",until:{engine.prompt != nil || !engine.busy})
+        guard engine.prompt?.stage=="plan" else {exit(20)}
+        engine.answerStudio(true)
+        try await wait("worker gate",until:{engine.prompt != nil || !engine.busy})
+        guard engine.prompt?.stage=="send_workers" else {exit(21)}
+        engine.answerStudio(false)
+        try await wait("no dispatch",until:{!engine.busy})
+        guard engine.tasks.first(where:{$0.id==converted.id})?.status=="PAUSED" else {exit(22)}
+        let usage=UsageSummary([["input_tokens":1000000,"cached_input_tokens":200000,"output_tokens":100000]])
+        guard usage.price(input:2,cached:1,output:4).map({abs($0-2.2)<0.00001})==true,UsageSummary([]).price(input:2,cached:1,output:4)==nil else {exit(23)}
+        print("PASS native Swift to P4 plan, pause, resume and decline at actual worker gate; zero AI calls")
+        var ai=StudioSpec()
+        ai.planner="codex"
+        let selected=engine.tasks.last!
+        engine.studio(selected,action:"run",spec:ai)
+        try await wait("planner",until:{engine.prompt != nil || !engine.busy})
+        guard engine.prompt?.stage=="send_planner",engine.prompt?.content.contains("calc.py")==true else {print(engine.tasks.last?.note ?? "no prompt");exit(24)}
+        engine.answerStudio(false)
+        try await wait("planner-declined",until:{!engine.busy})
+        guard engine.tasks.last?.status=="PAUSED" else {exit(25)}
+        print("PASS native AI planning consent and decline with no dispatch")
     }
 }

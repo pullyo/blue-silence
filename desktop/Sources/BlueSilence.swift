@@ -8,7 +8,7 @@ private let accent = Color(red: 0.23, green: 0.39, blue: 0.96)
 
 @main struct BlueSilenceApp: App {
     var body: some Scene {
-        WindowGroup("Blue Silence") {
+        Window("Blue Silence Studio",id:"workspace") {
             HomeView()
                 .frame(minWidth: 820, minHeight: 540)
                 .preferredColorScheme(.dark)
@@ -20,23 +20,27 @@ private let accent = Color(red: 0.23, green: 0.39, blue: 0.96)
 }
 
 struct HomeView: View {
-    @State private var draft = ""
-    @State private var project: URL?
+    @ViewState private var draft = ""
+    @ViewState private var project: URL?
     @StateObject private var engine = DesktopEngine()
-    @State private var mode: JobMode = .plan
-    @State private var taskSearch = ""
-    @State private var showFiles = false
-    @State private var reviewed = Set<String>()
-    private var requests: [ProjectTask] { engine.tasks }
+    @ViewState private var mode: JobMode = .plan
+    @ViewState private var taskSearch = ""
+    @ViewState private var showFiles = false
+    @ViewState private var reviewed = Set<String>()
+    private var requests: [ProjectTask] { engine.tasks.filter{$0.session == thread} }
+    @ViewState private var thread:UUID?
+    @ViewState private var drafts:[UUID?:String]=[:]
+    private var runningHere:Bool { busy && engine.activeID == current?.id }
+
     private var busy: Bool { engine.busy }
-    @State private var notice = ""
+    @ViewState private var notice = ""
     @FocusState private var inputFocused: Bool
-    @State private var showProjects = true
-    @State private var showInspector = true
-    @State private var selectedRequest: UUID?
-    @State private var approval: PendingApproval?
-    @State private var repairText = ""
-    @State private var repairTask: ProjectTask?
+    @ViewState private var showProjects = true
+    @ViewState private var showInspector = true
+    @ViewState private var selectedRequest: UUID?
+    @ViewState private var approval: PendingApproval?
+    @ViewState private var repairText = ""
+    @ViewState private var repairTask: ProjectTask?
     private var current: ProjectTask? { requests.first(where: { $0.id == selectedRequest }) ?? requests.last }
     struct PendingApproval: Identifiable {
         let id = UUID()
@@ -47,7 +51,7 @@ struct HomeView: View {
     }
 
     private var canSend: Bool {
-        !busy && project != nil && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        project != nil && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
@@ -68,9 +72,9 @@ struct HomeView: View {
                     if !requests.isEmpty {
                         MascotMotion(attentive: !draft.isEmpty || inputFocused, busy: busy)
                             .frame(width: 72, height: 52)
-                        Text(busy ? engine.operation : current.map { statusName($0.status) } ?? "대기")
+                        Text(runningHere ? engine.operation : current.map { statusName($0.status) } ?? "대기")
                             .font(.caption).foregroundStyle(.secondary)
-                        Button { draft = ""; inputFocused = true; notice = "" } label: {
+                        Button { openSession(nil) } label: {
                             Image(systemName: "square.and.pencil")
                         }.buttonStyle(.plain).disabled(busy)
                         .help("새 요청")
@@ -138,8 +142,11 @@ struct HomeView: View {
                 }
             }.padding(24).frame(width: 700,height: 500).interactiveDismissDisabled()
         }
+        .sheet(item:Binding(get:{engine.prompt},set:{_ in })) { prompt in
+            StudioApproval(engine:engine,prompt:prompt)
+        }
         .sheet(isPresented:$showFiles) {
-            if let project { ProjectFilesView(root:project,cli:engine.executable) }
+            if let project { ProjectFilesView(root:project,cli:current?.cliPath.map { URL(fileURLWithPath:$0) } ?? engine.executable) }
         }
         .alert(item: $approval) { item in
             Alert(title: Text(item.title), message: Text(item.detail),
@@ -156,6 +163,50 @@ struct HomeView: View {
         }
     }
 
+    private var sessionList:[ProjectTask] {
+        var seen=Set<UUID>()
+        return engine.tasks.reversed().filter { item in
+            (taskSearch.isEmpty || item.text.localizedCaseInsensitiveContains(taskSearch) ||
+                item.root.path.localizedCaseInsensitiveContains(taskSearch)) && seen.insert(item.session).inserted
+        }
+    }
+    private func openSession(_ item:ProjectTask?) {
+        let newThread = item?.session
+        if thread != newThread {
+            drafts[thread]=draft; draft=drafts[newThread] ?? ""
+        }
+        thread=newThread
+        selectedRequest=item?.id
+        if let item { project=item.root;mode=JobMode(rawValue:item.mode) ?? .plan }
+        notice=""
+        inputFocused=true
+    }
+    private var history:some View {
+        VStack(alignment:.leading,spacing:12) {
+            Button {openSession(nil)} label:{ Label("새 대화",systemImage:"plus.bubble") }
+            TextField("대화 및 프로젝트 검색",text:$taskSearch).textFieldStyle(.roundedBorder)
+            if engine.tasks.contains(where:{$0.queued==true}) {
+                Text("분석 대기  \(engine.tasks.filter{$0.queued==true}.count)건").foregroundStyle(.secondary)
+            }
+            if let item=engine.tasks.first(where:{$0.id==engine.activeID}) {
+                Button {openSession(item)} label:{Label(engine.operation,systemImage:"waveform.path.ecg").lineLimit(1)}
+            }
+            ScrollView {
+                LazyVStack(alignment:.leading,spacing:6) {
+                    ForEach(sessionList) { item in
+                        Button {openSession(item)} label:{
+                            VStack(alignment:.leading,spacing:5) {
+                                Text(item.project).font(.caption).foregroundStyle(.secondary)
+                                Text(item.text).lineLimit(2).multilineTextAlignment(.leading)
+                                Text(statusName(item.status)).font(.caption).foregroundStyle(.secondary)
+                            }.frame(maxWidth:.infinity,alignment:.leading).padding(9)
+                             .background(thread==item.session ? accent.opacity(0.22) : .clear,in:RoundedRectangle(cornerRadius:8))
+                        }.buttonStyle(.plain).help(item.root.path)
+                    }
+                }
+            }
+        }.padding(.top,16)
+    }
     private var projectSidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
@@ -181,38 +232,7 @@ struct HomeView: View {
                     HStack(spacing:8) { Image(systemName:"doc.text.magnifyingglass"); Text("파일 탐색"); Spacer() }.font(.system(size:12)).padding(9)
                 }.buttonStyle(.plain).disabled(busy).padding(.top,4)
             }
-            if !requests.isEmpty {
-                TextField("작업 검색",text:$taskSearch).textFieldStyle(.plain).font(.system(size:12)).padding(.top,20).padding(.horizontal,9)
-            }
-            Text("작업 기록").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
-                .padding(.top, 28).padding(.bottom, 9)
-            if requests.isEmpty {
-                HStack(spacing: 8) {
-                    Image(systemName: "bubble.left").font(.system(size: 13))
-                    Text("새 작업")
-                    Spacer()
-                }.font(.system(size: 13, weight: .medium)).padding(9)
-                    .background(accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 7))
-                    .foregroundStyle(Color(red: 0.55, green: 0.68, blue: 1))
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 3) {
-                        ForEach(requests.reversed().filter { taskSearch.isEmpty || $0.text.localizedCaseInsensitiveContains(taskSearch) || $0.project.localizedCaseInsensitiveContains(taskSearch) }) { item in
-                            Button {
-                                selectedRequest = nil
-                                DispatchQueue.main.async { selectedRequest = item.id }
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: item.jobID != nil ? "doc.text" : "bubble.left")
-                                    Text(item.text).lineLimit(1)
-                                    Spacer(minLength: 0)
-                                }.font(.system(size: 12)).padding(9)
-                                .background(selectedRequest == item.id ? accent.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 7))
-                            }.buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
+            history
             Spacer()
             HStack(spacing: 6) {
                 Circle().fill(Color.secondary).frame(width: 6, height: 6)
@@ -230,11 +250,25 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("작업 현황").font(.system(size: 15, weight: .semibold)).padding(.bottom, 23)
             HStack(spacing: 7) {
-                Circle().fill(busy ? accent : Color.secondary.opacity(0.7)).frame(width: 7, height: 7)
-                Text(busy ? engine.operation : current.map { statusName($0.status) } ?? "작업 대기 중")
+                Circle().fill(runningHere ? accent : Color.secondary.opacity(0.7)).frame(width: 7, height: 7)
+                Text(runningHere ? engine.operation : current.map { statusName($0.status) } ?? "작업 대기 중")
                     .font(.system(size: 13, weight: .medium))
             }.padding(.bottom, 23)
             Text("에이전트").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).padding(.bottom, 12)
+            if let current,let spec=current.studioSpec {
+                statusRow("person.2","개발 / 검수",spec.worker+" / "+spec.review)
+                if runningHere {
+                    ForEach(engine.live.keys.sorted(),id:\.self) {key in
+                        statusRow("waveform",key,engine.live[key] ?? "")
+                    }
+                }
+                if let tokens=current.tokens {
+                    statusRow("chart.bar","입력 / 출력","\(tokens["input_tokens"] ?? 0) / \(tokens["output_tokens"] ?? 0)")
+                }
+                ForEach(Array((current.summary ?? []).enumerated()),id:\.offset){_,line in
+                    Text(line).font(.caption).padding(.bottom,6)
+                }
+            } else {
             statusRow("person.crop.circle", "실행 모델", current?.proof["model"] as? String ?? (current?.plan["proposal_source"] as? String == "explicit_literal" ? "오프라인 지정 수정" : "미호출"))
             if let current {
                 let workerCards = current.proof["cards"] as? [Row] ?? []
@@ -268,7 +302,7 @@ struct HomeView: View {
                                     ForEach(wave) { c in
                                         HStack(spacing:5) {
                                             Image(systemName:current.files.contains(c.file) ? "circle.fill" : "circle").font(.system(size:7)).foregroundStyle(current.files.contains(c.file) ? accent : .secondary)
-                                            Text(c.file).font(.system(size:11,design:.monospaced)).lineLimit(1)
+                                            Text(c.file).font(.system(size:12,design:.monospaced)).lineLimit(2).help(c.file)
                                         }
                                     }
                                 }
@@ -277,12 +311,13 @@ struct HomeView: View {
                     }.padding(.vertical,7)
                 }.font(.caption).padding(.bottom,12)
             }
+            }
             if let current, let events = current.events, !events.isEmpty {
                 DisclosureGroup("실제 진행 기록") {
-                    ForEach(events.suffix(8).reversed()) { event in
+                    ForEach(events.reversed()) { event in
                         VStack(alignment:.leading,spacing:3) {
-                            Text(eventName(event.title) + " · " + statusName(event.status)).font(.system(size:10))
-                            Text(event.date,style:.time).font(.system(size:10)).foregroundStyle(.secondary)
+                            Text(eventName(event.title) + " · " + statusName(event.status)).font(.system(size:12))
+                            Text(event.date,style:.time).font(.system(size:12)).foregroundStyle(.secondary)
                         }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,4)
                     }
                 }.font(.caption).padding(.bottom,10)
@@ -294,7 +329,8 @@ struct HomeView: View {
             if let current, let schedule = current.proof["schedule"] as? String {
                 statusRow("arrow.triangle.branch", "작업 방식", schedule == "parallel" ? "병렬" : "순차")
             }
-            Text("실제 CLI 기록을 표시합니다. OS 격리는 미검증입니다.")
+            if let project {UsagePanel(tasks:engine.tasks.filter{$0.root.path==project.path})}
+            Text("신뢰하는 프로젝트에서만 테스트를 실행하세요. OS 격리는 제공되지 않습니다.")
                 .foregroundStyle(.secondary).font(.system(size: 11)).lineSpacing(3)
         }.padding(.horizontal, 17).padding(.vertical, 20)
         }.frame(maxHeight: .infinity, alignment: .topLeading)
@@ -314,9 +350,13 @@ struct HomeView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let project {
+                Text(project.path).font(.caption).lineLimit(1).truncationMode(.middle).help(project.path)
+                if !requests.isEmpty {Text("앞선 요청을 포함해 새 계획을 만듭니다.").font(.caption).foregroundStyle(.secondary)}
+            } else { Text("먼저 Git 프로젝트 폴더를 선택하세요.").font(.callout) }
             ZStack(alignment: .topLeading) {
                 if draft.isEmpty {
-                    Text("작업을 입력하세요")
+                    Text(busy ? "다음 분석 요청을 대기열에 추가하세요" : "작업을 입력하세요")
                         .foregroundStyle(Color.white.opacity(0.42))
                          .font(.system(size: 15))
                         .padding(.top, 5).padding(.leading, 5)
@@ -384,22 +424,26 @@ struct HomeView: View {
         open.canChooseFiles = false
         open.allowsMultipleSelection = false
         open.prompt = "선택"
-        if open.runModal() == .OK { project = open.url; notice = ""; inputFocused = true }
+        if open.runModal() == .OK { openSession(nil); project = open.url?.resolvingSymlinksInPath().standardizedFileURL }
     }
 
     private func submit() {
         guard let project, canSend else { return }
         let request = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard request.utf8.count <= 6000 else { notice = "요청은 6,000바이트 이하로 입력해 주세요."; return }
-        engine.newRequest(root: project, text: request, mode: mode)
-        selectedRequest = engine.tasks.last?.id
+        guard request.utf8.count <= 1500 else { notice = "요청은 1,500바이트 이하로 입력해 주세요."; return }
+        let parent=requests.last
+        notice=""
+        guard let id=engine.newRequest(root:project,text:request,mode:mode,parent:parent) else {return}
+        drafts[thread]=nil
+        selectedRequest=id
+        thread=engine.tasks.first(where:{$0.id==id})?.session
         draft = ""; notice = ""
     }
     private func eventName(_ name:String) -> String {
         ["plan":"계획 분석","proposal":"수정안 요청","edit-run":"사본 생성","test-run":"테스트","edit-status":"상태 확인","edit-pause":"일시 정지","edit-resume":"재개","edit-cancel":"취소","repair":"복구"][name] ?? name
     }
     private func statusName(_ status: String) -> String {
-        ["NEW":"대기", "PROPOSED":"계획 검토", "WAITING_APPROVAL":"수정안 승인 대기", "VERIFIED_COPY":"사본 검증 완료", "TESTS_PASSED":"테스트 통과", "TESTS_FAILED":"테스트 실패", "TESTS_UNVERIFIED":"테스트 미확정", "BLOCKED":"보류", "CANCELLED":"취소", "PAUSED_BEFORE_EDIT":"일시 정지", "PAUSED_BEFORE_TEST":"일시 정지", "CLARIFY":"추가 정보 필요", "NO_MATCH":"관련 파일 없음", "DEFERRED":"검토 보류"][status] ?? status
+        ["MISSION_SCOPE_REVIEW":"미션 범위 검토","MISSION_SCOPE_INCOMPLETE":"미션 범위 확인 필요","MISSION_PLANNED":"미션 계획 완료","MISSION_DRAFT_UNCERTAIN":"미션 계획 미확정","UNCERTAIN":"호출 미확정","PASSED":"미션 통합 검증 완료","RUNNING":"실행 중","STARTING":"실행 상태 확인 중","PAUSED":"승인 보류","INTERRUPTED":"중단됨","ACCEPTED":"사본 채택 · 원본 미반영","COPY_CHANGED":"사본 변경 감지","APPLIED":"원본 반영 완료","SUITE_MISMATCH":"테스트 목록 불일치","HOLD":"근거 확인 필요","EXHAUSTED":"재시도 소진","BUDGET":"호출 한도 도달","QUEUED":"분석 대기","NEW":"대기", "PROPOSED":"계획 검토", "WAITING_APPROVAL":"수정안 승인 대기", "VERIFIED_COPY":"사본 검증 완료", "TESTS_PASSED":"사본 테스트 통과 · 원본 미반영", "TESTS_FAILED":"테스트 실패", "TESTS_UNVERIFIED":"테스트 미확정", "BLOCKED":"보류", "CANCELLED":"취소", "PAUSED_BEFORE_EDIT":"일시 정지", "PAUSED_BEFORE_TEST":"일시 정지", "CLARIFY":"추가 정보 필요", "NO_MATCH":"관련 파일 없음", "DEFERRED":"검토 보류"][status] ?? status
     }
 
     @ViewBuilder private func taskCard(_ t: ProjectTask) -> some View {
@@ -411,11 +455,27 @@ struct HomeView: View {
                 Text(t.project).foregroundStyle(.secondary)
             }.font(.system(size: 13))
             if engine.activeID == t.id && busy {
-                HStack { ProgressView().controlSize(.small); Text(engine.operation).font(.caption) }
+                HStack {
+                    ProgressView().controlSize(.small); Text(engine.operation).font(.caption)
+                    if t.studioSpec==nil && engine.canStop {
+                        Button("호출 즉시 중단",role:.destructive){engine.requestStop(t)}
+                    }
+                }
             }
             if !t.note.isEmpty { Text(t.note).font(.caption).foregroundStyle(.orange).textSelection(.enabled) }
-            if let question = t.preview["question"] as? String { Text(question).font(.callout) }
-            if !t.cards.isEmpty && t.jobID == nil {
+            if t.queued == true {
+                Button("분석 대기 취소"){engine.cancelQueued(t.id)}
+                if !busy {Button("분석 시작"){engine.drain(t.id)}}
+            }
+            if t.jobID==nil && t.queued != true && t.status != "CANCELLED" {
+                StudioPanel(engine:engine,item:t)
+            }
+            if t.studioSpec==nil && t.status=="PROPOSED" && t.mode==JobMode.plan.rawValue {
+                Button("이 계획으로 진행"){engine.enableExecution(t.id)}.buttonStyle(.borderedProminent).disabled(busy)
+                Text("파일을 선택하고 전송 내용을 승인하기 전까지 모델을 호출하지 않습니다.").font(.caption)
+            }
+            if t.studioSpec==nil,let question = t.preview["question"] as? String { Text(question).font(.callout) }
+            if !t.cards.isEmpty && t.jobID == nil && t.studioSpec == nil {
                 HStack {
                     Text("제안된 작업 범위").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                     Spacer()
